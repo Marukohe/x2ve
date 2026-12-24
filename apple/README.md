@@ -1,0 +1,15 @@
+# x2ve · Apple
+
+- `X2VEKit/`: parsing, networking, caching and reply relations, with no interface code. Conventions are in `../spec/README.md`.
+- `X2VE/`: SwiftUI interface, iPhone only for now (iOS 17+).
+- `X2VEUITests/`: walks through the reading flows on the real network. On the iOS 27 simulator, typing in a field with autocorrection deadlocks, so turn it off for new fields.
+
+The scripts sync the project to a Mac over ssh and build there, so it can be edited on any system. Name the Mac first, for example `export MAC_BUILD_HOST=mac`:
+
+```sh
+scripts/remote.sh 'cd apple/X2VEKit && swift test'                       # Core library tests
+scripts/remote.sh 'apple/scripts/uitest.sh dark'                         # UI tests, exports screenshots
+scripts/remote.sh 'apple/scripts/shots.sh "iPhone 17" light home t/123'  # Screenshots of given screens
+```
+
+Samples are in `../spec/fixtures`. When the site changes, update the html by hand and never commit a captured page, which holds other people's posts. Then rewrite the expected files with `UPDATE_FIXTURES=1 swift test`, then review them by hand.

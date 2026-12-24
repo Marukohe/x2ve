@@ -1,0 +1,72 @@
+import SwiftUI
+import X2VEKit
+
+@main
+struct X2VEApp: App {
+    @State private var app = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView().environment(app)
+                .background(WindowAppearance(style: Settings.shared.appearance.style))
+                .tint(.brand)
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        Drawer(isOpen: $app.drawerOpen, panEnabled: app.path.isEmpty) {
+            Sidebar().environment(app).tint(.brand)
+        } content: {
+            MainStack().environment(app).tint(.brand)
+        }
+        .ignoresSafeArea()
+        .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
+        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
+        #if DEBUG
+        .task { openDebugRoute() }
+        #endif
+    }
+
+    #if DEBUG
+    /// For screenshots: X2VE_ROUTE=t/123, drawer, nodes, settings.
+    private func openDebugRoute() {
+        guard let route = ProcessInfo.processInfo.environment["X2VE_ROUTE"] else { return }
+        switch route {
+        case "drawer": app.drawerOpen = true
+        case "nodes": app.showsNodes = true
+        case "settings": app.showsSettings = true
+        default: if route.hasPrefix("t/"), let id = Int(route.dropFirst(2)) { app.path = [.topic(id)] }
+        }
+    }
+    #endif
+}
+
+private struct MainStack: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationStack(path: $app.path) {
+            FeedView(feed: app.feed)
+                .id(app.feed)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { app.drawerOpen = true } label: { MenuGlyph() }
+                            .accessibilityLabel("打开侧栏")
+                    }
+                }
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .topic(let id): TopicView(id: id)
+                    case .node(let node): FeedView(feed: .node(node))
+                    }
+                }
+        }
+        .contentLinks { app.path.append($0) }
+    }
+}

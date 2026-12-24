@@ -1,0 +1,144 @@
+import SwiftUI
+import X2VEKit
+
+@MainActor @Observable
+final class FeedStore {
+    private(set) var topics: [TopicSummary] = [] {
+        didSet { ImageLoader.shared.prefetch(topics.map(\.avatar)) }
+    }
+    private(set) var loaded = false
+    private(set) var error: String?
+    private(set) var hasMore = false
+    private var page = 1
+    private var isLoadingMore = false
+
+    func open(_ feed: Feed) async {
+        guard !loaded else { return }
+        if topics.isEmpty, let cached = await V2EXClient.shared.cachedTopics(feed) { topics = cached.topics }
+        await refresh(feed)
+    }
+
+    func refresh(_ feed: Feed) async {
+        error = nil
+        ImageLoader.shared.connect()
+        do {
+            let result = try await V2EXClient.shared.topics(feed)
+            topics = result.topics
+            page = 1
+            hasMore = result.pageCount > 1
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadMore(_ feed: Feed) async {
+        guard hasMore, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let next = page + 1
+        guard let result = try? await V2EXClient.shared.topics(feed, page: next), page + 1 == next else { return }
+        // If new replies arrive while paging, the same topic can appear on two pages.
+        let known = Set(topics.map(\.id))
+        topics += result.topics.filter { !known.contains($0.id) }
+        page = next
+        hasMore = next < result.pageCount
+    }
+}
+
+struct FeedView: View {
+    let feed: Feed
+    @Environment(AppModel.self) private var app
+    @State private var store = FeedStore()
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if let error = store.error, !store.topics.isEmpty {
+                    Text("\(error)，当前是上次的内容")
+                        .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
+                }
+                ForEach(store.topics) { topic in
+                    NavigationLink(value: Route.topic(topic.id)) {
+                        TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id))
+                    }
+                    .buttonStyle(RowButtonStyle())
+                    Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
+                }
+                if store.topics.isEmpty {
+                    if let error = store.error {
+                        StatusView(title: error) { Task { await store.refresh(feed) } }
+                    } else if store.loaded {
+                        StatusView(title: "这里还没有主题")
+                    } else {
+                        ProgressView().padding(.vertical, 160)
+                    }
+                } else if store.hasMore {
+                    ProgressView().padding(.vertical, 24)
+                        .task(id: store.topics.count) { await store.loadMore(feed) }
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .background(Color.canvas)
+        .refreshable { await Task { await store.refresh(feed) }.value }
+        .task { await store.open(feed) }
+        .navigationTitle(feed.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if case .node(let node) = feed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { app.togglePin(node) } label: {
+                        Image(systemName: app.isPinned(node) ? "star.fill" : "star")
+                            .foregroundStyle(app.isPinned(node) ? Color.brand : Color.ink)
+                    }
+                    .accessibilityLabel(app.isPinned(node) ? "从侧栏移除" : "固定到侧栏")
+                }
+            }
+        }
+    }
+
+    private var showsNode: Bool {
+        if case .tab = feed { true } else { false }
+    }
+}
+
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(configuration.isPressed ? Color.subtle : .clear)
+    }
+}
+
+private struct TopicRow: View {
+    let topic: TopicSummary
+    let showsNode: Bool
+    let isRead: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Avatar(url: topic.avatar, size: 36)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(topic.title)
+                    .font(.app(17)).lineSpacing(3)
+                    .foregroundStyle(isRead ? Color.soft : Color.ink)
+                    .multilineTextAlignment(.leading)
+                Text(meta).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if topic.replies > 0 {
+                Text("\(topic.replies)")
+                    .font(.app(13, .medium)).monospacedDigit().foregroundStyle(Color.soft)
+                    .padding(.top, 3)
+                    .accessibilityLabel("\(topic.replies) 条回复")
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 14)
+        .contentShape(Rectangle())
+    }
+
+    private var meta: String {
+        [showsNode ? topic.node?.title : nil, topic.author, topic.lastActive?.ago]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+}

@@ -1,0 +1,7 @@
+build/
+dist/
+.build/
+xcuserdata/
+project.xcworkspace/
+X2VE.Local.xcconfig
+.DS_Store

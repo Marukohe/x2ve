@@ -1,0 +1,732 @@
+{
+  "author" : "pine_lynx",
+  "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_xlarge.png?m=1700000000",
+  "content" : [
+    {
+      "spans" : [
+        {
+          "text" : "我家楼下的面馆也是这样。这种情况重启一下多半能好。声音比想象中小很多。我更喜欢安静一点的环境。"
+        }
+      ],
+      "type" : "paragraph"
+    },
+    {
+      "spans" : [
+        {
+          "text" : "那家店周一不营业，每天早上走路去上班挺舒服的。这种情况重启一下多半能好，晚上十点以后速度会快一些。走高速大概两个小时能到，雨天骑车一定要慢一点。说到底还是要看自己的习惯，听起来像是电源的毛病，周末花了一个下午重新整理了一遍。猫把键盘上的 Enter 键踩坏了。"
+        }
+      ],
+      "type" : "paragraph"
+    },
+    {
+      "spans" : [
+        {
+          "text" : "电池用了四年还有八成。建议先把说明书看完再动手，先从最简单的办法试起，这个价格已经很合适了，可以先列一张清单慢慢比较，如果预算不多可以先买二手的，我更喜欢安静一点的环境，这个问题其实和天气关系不大。"
+        }
+      ],
+      "type" : "paragraph"
+    }
+  ],
+  "date" : "2026-12-12T21:43:40Z",
+  "id" : 5000013,
+  "node" : {
+    "name" : "life",
+    "title" : "生活"
+  },
+  "pageCount" : 1,
+  "replies" : [
+    {
+      "author" : "plum_mole23",
+      "avatar" : "https://cdn.v2ex.com/avatar/8c86/a831/53010_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "我家楼下的面馆也是这样"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:46:19Z",
+      "floor" : 1,
+      "id" : 90000358,
+      "isOP" : false,
+      "thanks" : 5
+    },
+    {
+      "author" : "spruce_finch37",
+      "avatar" : "https://cdn.v2ex.com/gravatar/398a96835914c9da7b57cad86e621814?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "这个问题其实和天气关系不大。\n旧的那台还放在书架上吃灰。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:48:51Z",
+      "floor" : 2,
+      "id" : 90000361,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "olive_mole",
+      "avatar" : "https://cdn.v2ex.com/gravatar/b56145a90ef00daa912c53e1429111a1?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "打印出来贴在冰箱上。声音比想象中小很多。这道菜少放盐味道更好。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:49:51Z",
+      "floor" : 3,
+      "id" : 90000364,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "jade_wren",
+      "avatar" : "https://cdn.v2ex.com/avatar/6e33/ed7d/499122_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "先别急着下结论，隔壁同事推荐了另一种做法。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:50:55Z",
+      "floor" : 4,
+      "id" : 90000367,
+      "isOP" : false,
+      "thanks" : 1
+    },
+    {
+      "author" : "cedar_finch16",
+      "avatar" : "https://cdn.v2ex.com/avatar/fc43/e9da/133937_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "走高速大概两个小时能到。建议先把说明书看完再动手，旧的那台还放在书架上吃灰。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:52:49Z",
+      "floor" : 5,
+      "id" : 90000370,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "quartz_raven45",
+      "avatar" : "https://cdn.v2ex.com/gravatar/2a425bd1bf34ed80d2dc1eaf5776a712?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "雨天骑车一定要慢一点，三个人合租平摊下来不贵，我自己用了大半年没有出过问题。\n我家楼下的面馆也是这样。隔壁同事推荐了另一种做法，我更喜欢安静一点的环境。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T21:59:04Z",
+      "floor" : 6,
+      "id" : 90000373,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "jade_wolf",
+      "avatar" : "https://cdn.v2ex.com/avatar/6e35/80a8/505257_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "阳台上的番茄终于开花了"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:00:13Z",
+      "floor" : 7,
+      "id" : 90000376,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "plum_hare",
+      "avatar" : "https://cdn.v2ex.com/avatar/eaec/af85/396871_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "第一次做蛋糕就烤糊了，这种情况重启一下多半能好。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:00:33Z",
+      "floor" : 8,
+      "id" : 90000379,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "sage_hare61",
+      "avatar" : "https://cdn.v2ex.com/avatar/905c/69d6/520055_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "阳台上的番茄终于开花了。孩子放学以后才有时间折腾。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:03:12Z",
+      "floor" : 9,
+      "id" : 90000382,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "pebble_zebra",
+      "avatar" : "https://cdn.v2ex.com/gravatar/e0d0aaa6b484a1327d05ada1a2b58c74?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "三个人合租平摊下来不贵"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:05:17Z",
+      "floor" : 10,
+      "id" : 90000385,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "pine_wren58",
+      "avatar" : "https://cdn.v2ex.com/avatar/65e7/aa9b/111376_large.png?m=1700000000",
+      "content" : [
+        {
+          "items" : [
+            [
+              {
+                "spans" : [
+                  {
+                    "text" : "先从最简单的办法试起，孩子放学以后才有时间折腾。"
+                  }
+                ],
+                "type" : "paragraph"
+              }
+            ],
+            [
+              {
+                "spans" : [
+                  {
+                    "text" : "这个价格已经很合适了，雨天骑车一定要慢一点。"
+                  }
+                ],
+                "type" : "paragraph"
+              }
+            ],
+            [
+              {
+                "spans" : [
+                  {
+                    "text" : "这个问题其实和天气关系不大。"
+                  }
+                ],
+                "type" : "paragraph"
+              }
+            ],
+            [
+              {
+                "spans" : [
+                  {
+                    "text" : "电池用了四年还有八成"
+                  }
+                ],
+                "type" : "paragraph"
+              }
+            ]
+          ],
+          "ordered" : true,
+          "type" : "list"
+        }
+      ],
+      "date" : "2026-12-12T22:07:14Z",
+      "floor" : 11,
+      "id" : 90000388,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "amber_deer",
+      "avatar" : "https://cdn.v2ex.com/gravatar/e2b95148e85d87ec0684a4a2f708a293?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "打印出来贴在冰箱上"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:10:29Z",
+      "floor" : 12,
+      "id" : 90000391,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "lake_deer",
+      "avatar" : "https://cdn.v2ex.com/avatar/71da/b232/834104_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "那家店周一不营业，可以先列一张清单慢慢比较。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:16:32Z",
+      "floor" : 13,
+      "id" : 90000394,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "mint_ant",
+      "avatar" : "https://cdn.v2ex.com/avatar/2496/8019/868171_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "用 Python 写了二十行就搞定了，阳台上的番茄终于开花了，这道菜少放盐味道更好。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:20:33Z",
+      "floor" : 14,
+      "id" : 90000397,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "ivory_crow",
+      "avatar" : "https://cdn.v2ex.com/gravatar/ed3eb1c83c4d376c1343a3dad3faab24?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "阳台上的番茄终于开花了，地铁口出来左转就能看到。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:28:04Z",
+      "floor" : 15,
+      "id" : 90000400,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "ember_otter",
+      "avatar" : "https://cdn.v2ex.com/avatar/d545/47da/736389_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "路由器放在客厅信号最好，地铁口出来左转就能看到，去年冬天也遇到过同样的事，走高速大概两个小时能到，如果预算不多可以先买二手的。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:30:55Z",
+      "floor" : 16,
+      "id" : 90000403,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "harbor_newt73",
+      "avatar" : "https://cdn.v2ex.com/gravatar/b8a49d6d08b5c2d01c1810bbd91eff43?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "雨天骑车一定要慢一点"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:32:11Z",
+      "floor" : 17,
+      "id" : 90000406,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "lake_newt",
+      "avatar" : "https://cdn.v2ex.com/gravatar/a1a3f24eb35577fbcd5515a0129f9963?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/harbor_newt73",
+              "text" : "harbor_newt73"
+            },
+            {
+              "text" : " 颜色比照片里要深一点。图书馆三楼靠窗的位置最好。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T22:53:41Z",
+      "floor" : 18,
+      "id" : 90000409,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "rain_dove",
+      "avatar" : "https://cdn.v2ex.com/avatar/18a1/6627/720432_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "可以先列一张清单慢慢比较，先从最简单的办法试起，建议先把说明书看完再动手，记得提前备份再升级。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:00:12Z",
+      "floor" : 19,
+      "id" : 90000412,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "pine_lynx",
+      "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/harbor_newt73",
+              "text" : "harbor_newt73"
+            },
+            {
+              "text" : " 这道菜少放盐味道更好"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:08:22Z",
+      "floor" : 20,
+      "id" : 90000415,
+      "isOP" : true,
+      "thanks" : 0
+    },
+    {
+      "author" : "pine_lynx",
+      "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/cedar_finch16",
+              "text" : "cedar_finch16"
+            },
+            {
+              "text" : " @"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/ember_otter",
+              "text" : "ember_otter"
+            },
+            {
+              "text" : " 换了一根线之后就正常了"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:09:48Z",
+      "floor" : 21,
+      "id" : 90000418,
+      "isOP" : true,
+      "thanks" : 0
+    },
+    {
+      "author" : "plum_crow",
+      "avatar" : "https://cdn.v2ex.com/gravatar/7ac3b85d4066a9d93f9cf8d7b6b9a323?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "可以先列一张清单慢慢比较，我选的是 16 GB 内存的版本，说到底还是要看自己的习惯。我一般会留出三天的余量。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:17:50Z",
+      "floor" : 22,
+      "id" : 90000421,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "velvet_bear87",
+      "avatar" : "https://cdn.v2ex.com/gravatar/49f0c619cf5e7b2b080f839639963045?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "阳台上的番茄终于开花了"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:20:52Z",
+      "floor" : 23,
+      "id" : 90000424,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "coral_fox57",
+      "avatar" : "https://cdn.v2ex.com/avatar/d2e5/b72f/432853_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "去年冬天也遇到过同样的事，我家楼下的面馆也是这样，每天早上走路去上班挺舒服的。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:41:41Z",
+      "floor" : 24,
+      "id" : 90000427,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "jade_koala49",
+      "avatar" : "https://cdn.v2ex.com/avatar/e5fb/19e8/801288_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "我家楼下的面馆也是这样，阳台上的番茄终于开花了。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:50:16Z",
+      "floor" : 25,
+      "id" : 90000430,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "ember_fox",
+      "avatar" : "https://cdn.v2ex.com/gravatar/728792bc8900c4944c7f1bee542c1076?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "我选的是 16 GB 内存的版本。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-12T23:51:47Z",
+      "floor" : 26,
+      "id" : 90000433,
+      "isOP" : false,
+      "thanks" : 1
+    },
+    {
+      "author" : "pine_lynx",
+      "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/plum_crow",
+              "text" : "plum_crow"
+            },
+            {
+              "text" : " 声音比想象中小很多，走高速大概两个小时能到。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:01:16Z",
+      "floor" : 27,
+      "id" : 90000436,
+      "isOP" : true,
+      "thanks" : 0
+    },
+    {
+      "author" : "pine_lynx",
+      "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/ember_fox",
+              "text" : "ember_fox"
+            },
+            {
+              "text" : " 等降价的时候再考虑也不迟。孩子放学以后才有时间折腾。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:01:55Z",
+      "floor" : 28,
+      "id" : 90000439,
+      "isOP" : true,
+      "thanks" : 0
+    },
+    {
+      "author" : "pine_lynx",
+      "avatar" : "https://cdn.v2ex.com/avatar/05f1/f10f/616050_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "@"
+            },
+            {
+              "link" : "https://www.v2ex.com/member/spruce_finch37",
+              "text" : "spruce_finch37"
+            },
+            {
+              "text" : " 如果预算不多可以先买二手的"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:02:30Z",
+      "floor" : 29,
+      "id" : 90000442,
+      "isOP" : true,
+      "thanks" : 0
+    },
+    {
+      "author" : "tidal_owl",
+      "avatar" : "https://cdn.v2ex.com/avatar/a8ef/3f00/113415_large.png?m=1700000000",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "支持一下"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:03:06Z",
+      "floor" : 30,
+      "id" : 90000445,
+      "isOP" : false,
+      "thanks" : 0
+    },
+    {
+      "author" : "plum_cat47",
+      "avatar" : "https://cdn.v2ex.com/gravatar/1d7e0428a09a0af5a2a4c67df06400e2?s=96&d=retro",
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "窗外正好能看到一排梧桐树，其实多喝水早点睡就好，第一次做蛋糕就烤糊了。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:38:31Z",
+      "floor" : 31,
+      "id" : 90000448,
+      "isOP" : false,
+      "thanks" : 0
+    }
+  ],
+  "replyCount" : 31,
+  "supplements" : [
+    {
+      "content" : [
+        {
+          "spans" : [
+            {
+              "text" : "备忘录里记了一堆没做完的事，新版本把按钮挪到了右边，颜色比照片里要深一点，周末花了一个下午重新整理了一遍。"
+            }
+          ],
+          "type" : "paragraph"
+        }
+      ],
+      "date" : "2026-12-13T00:04:29Z"
+    }
+  ],
+  "title" : "电子书排版一年之后的几点感受"
+}

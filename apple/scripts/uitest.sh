@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs the UI tests on the Mac and exports screenshots. Usage: [ONLY=TestClass] uitest.sh light|dark
+# Runs as parallel testing so Xcode clones a separate simulator and leaves this one alone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+LOOK="$1"
+DEVICE=x2ve-test
+mkdir -p build
+xcrun simctl list devices | grep -q "$DEVICE (" || xcrun simctl create "$DEVICE" "iPhone 17" >/dev/null
+rm -rf build/ui.xcresult "build/ui-$LOOK"
+trap 'kill $MOCK' EXIT
+STATUS=0
+TEST_RUNNER_LOOK="$LOOK" xcodebuild test ${ONLY:+-only-testing:X2VEUITests/$ONLY} \
+  -project X2VE.xcodeproj -scheme X2VE -destination "platform=iOS Simulator,name=$DEVICE" \
+  -parallel-testing-enabled YES -parallel-testing-worker-count 1 \
+  -collect-test-diagnostics never -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+  -derivedDataPath build/dd -resultBundlePath build/ui.xcresult >build/ui.txt 2>&1 || STATUS=$?
+grep -E "error:|Test [Cc]ase.*(passed|failed)|TEST (SUCCEEDED|FAILED)" build/ui.txt | sort -u | cut -c1-300 || true
+xcrun xcresulttool export attachments --path build/ui.xcresult --output-path "build/ui-$LOOK" >/dev/null 2>&1 || true
+exit $STATUS

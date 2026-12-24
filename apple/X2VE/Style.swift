@@ -1,0 +1,164 @@
+import SwiftUI
+import UIKit
+
+/// Color values match spec/tokens.json.
+extension Color {
+    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        func make(_ hex: UInt32) -> UIColor {
+            UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? make(dark) : make(light) })
+    }
+    static let canvas = pair(0xFCFCFC, 0x141414)
+    static let grouped = pair(0xF7F7F7, 0x1E1E1E)
+    static let card = pair(0xFFFFFF, 0x2A2A2C)
+    static let selected = pair(0xE9E9EA, 0x3B3B3D)
+    static let subtle = pair(0xF2F2F3, 0x202022)
+    static let hairline = pair(0xE8E8EA, 0x2C2C2E)
+    static let ink = pair(0x18181B, 0xF2F2F5)
+    static let soft = pair(0x6E6E76, 0x9C9CA5)
+    static let brand = pair(0x3B80F0, 0x5B9BFF)
+}
+
+/// Sets light or dark on the window, so the main screen and any open sheets change together.
+/// preferredColorScheme is not used: it does not update open sheets when switched back to following the system.
+struct WindowAppearance: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) { view.style = style }
+
+    final class Probe: UIView {
+        var style: UIUserInterfaceStyle = .unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.overrideUserInterfaceStyle = style
+        }
+    }
+}
+
+extension Font {
+    /// Follows the system text size, multiplied by the in-app text size setting.
+    @MainActor
+    static func app(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        .system(size: UIFontMetrics.default.scaledValue(for: size * Settings.shared.textScale), weight: weight, design: design)
+    }
+}
+
+@MainActor
+enum Haptics {
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+
+    static func selection() {
+        guard Settings.shared.haptics else { return }
+        selectionGenerator.selectionChanged()
+    }
+    static func prepare() {
+        guard Settings.shared.haptics else { return }
+        lightGenerator.prepare()
+    }
+    static func light() {
+        guard Settings.shared.haptics else { return }
+        lightGenerator.impactOccurred(intensity: 0.8)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func glassCircle() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.hairline, lineWidth: 0.75))
+        }
+    }
+
+    func cardSurface() -> some View {
+        background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    func sheetStyle() -> some View {
+        presentationCornerRadius(32).presentationBackground(Color.grouped)
+    }
+}
+
+struct RoundButton: View {
+    let icon: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .glassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+struct SheetHeader: View {
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Text(title).font(.app(17, .semibold)).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                RoundButton(icon: "xmark", label: "关闭") { dismiss() }
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
+    }
+}
+
+struct MenuGlyph: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Capsule().frame(width: 17, height: 1.8)
+            Capsule().frame(width: 11, height: 1.8)
+        }
+        .foregroundStyle(Color.ink)
+    }
+}
+
+struct StatusView: View {
+    let title: String
+    var retry: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(title).font(.app(16)).foregroundStyle(Color.soft).multilineTextAlignment(.center)
+            if let retry {
+                Button("重试", action: retry)
+                    .font(.app(15, .medium)).foregroundStyle(Color.ink)
+                    .padding(.horizontal, 18).padding(.vertical, 9)
+                    .background(Color.subtle, in: Capsule())
+                    .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.vertical, 120)
+    }
+}
+
+extension Date {
+    var ago: String {
+        let seconds = Date().timeIntervalSince(self)
+        switch seconds {
+        case ..<60: return "刚刚"
+        case ..<3600: return "\(Int(seconds / 60)) 分钟前"
+        case ..<86400: return "\(Int(seconds / 3600)) 小时前"
+        case ..<(30 * 86400): return "\(Int(seconds / 86400)) 天前"
+        default: return formatted(.iso8601.year().month().day())
+        }
+    }
+}

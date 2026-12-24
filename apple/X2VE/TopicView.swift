@@ -1,0 +1,357 @@
+import SwiftUI
+import X2VEKit
+
+@MainActor @Observable
+final class TopicStore {
+    let id: Int
+    private(set) var topic: TopicDetail?
+    private(set) var replies: [Reply] = [] {
+        didSet { ImageLoader.shared.prefetch(replies.map(\.avatar)) }
+    }
+    private(set) var conversation = Conversation()
+    private(set) var rows: [ThreadRow] = []
+    private(set) var error: String?
+    private(set) var hasMore = false
+    private(set) var moreFailed = false
+    private var page = 1
+    private var loaded = false
+    private var isLoadingMore = false
+
+    init(id: Int) { self.id = id }
+
+    func open() async {
+        guard !loaded else { return }
+        if topic == nil, let cached = await V2EXClient.shared.cachedTopic(id) { show(cached) }
+        await refresh()
+    }
+
+    func refresh() async {
+        error = nil
+        do {
+            show(try await V2EXClient.shared.topic(id))
+            loaded = true
+            hasMore = (topic?.pageCount ?? 1) > 1
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadMore() async {
+        guard hasMore, !isLoadingMore else { return }
+        isLoadingMore = true
+        moreFailed = false
+        defer { isLoadingMore = false }
+        let next = page + 1
+        do {
+            let result = try await V2EXClient.shared.topic(id, page: next)
+            guard page + 1 == next else { return }
+            let known = Set(replies.map(\.id))
+            let added = result.replies.filter { !known.contains($0.id) }
+            replies += added
+            conversation = Conversation(replies)
+            rows += conversation.rows(added)
+            page = next
+            hasMore = next < result.pageCount
+        } catch is CancellationError {
+        } catch {
+            moreFailed = true
+        }
+    }
+
+    private func show(_ detail: TopicDetail) {
+        topic = detail
+        replies = detail.replies
+        conversation = Conversation(replies)
+        rows = conversation.rows(replies)
+        page = 1
+    }
+}
+
+struct TopicView: View {
+    @Environment(AppModel.self) private var app
+    @State private var store: TopicStore
+    @State private var onlyOP = false
+    @State private var showsActions = false
+    @State private var focused: Reply?
+
+    init(id: Int) { _store = State(initialValue: TopicStore(id: id)) }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let topic = store.topic {
+                    if let error = store.error {
+                        Text("\(error)，当前是上次的内容")
+                            .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 12)
+                    }
+                    header(topic)
+                    replyList(topic)
+                } else if let error = store.error {
+                    StatusView(title: error) { Task { await store.refresh() } }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 160)
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
+        }
+        .background(Color.canvas)
+        .refreshable { await Task { await store.refresh() }.value }
+        .task {
+            await store.open()
+            if store.topic != nil { app.markRead(store.id) }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showsActions = true } label: { Image(systemName: "ellipsis").foregroundStyle(Color.ink) }
+                    .accessibilityLabel("更多")
+            }
+        }
+        .sheet(isPresented: $showsActions) {
+            TopicActions(id: store.id, title: store.topic?.title ?? "", onlyOP: $onlyOP)
+                .sheetStyle().presentationDetents([.height(330)])
+        }
+        .sheet(item: $focused) { reply in
+            ConversationSheet(replies: store.conversation.thread(of: reply), focused: reply.id) { app.path.append($0) }
+                .sheetStyle().presentationDetents([.medium, .large])
+        }
+    }
+
+    @ViewBuilder
+    private func header(_ topic: TopicDetail) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(topic.title).font(.app(24, .semibold)).lineSpacing(4).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 10) {
+                Avatar(url: topic.avatar, size: 32)
+                Text(topic.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                Text(topic.date?.ago ?? "").font(.app(13)).foregroundStyle(Color.soft)
+                Spacer(minLength: 0)
+                if let node = topic.node {
+                    NavigationLink(value: Route.node(node)) {
+                        Text(node.title).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
+                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .background(Color.subtle, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            RichContent(blocks: topic.content, size: 17)
+            ForEach(Array(topic.supplements.enumerated()), id: \.offset) { index, item in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("附言 \(index + 1) · \(item.date?.ago ?? "")").font(.app(13)).foregroundStyle(Color.soft)
+                    RichContent(blocks: item.content, size: 16)
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.subtle, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+        .padding(.bottom, 28)
+    }
+
+    @ViewBuilder
+    private func replyList(_ topic: TopicDetail) -> some View {
+        HStack {
+            Text(topic.replyCount > 0 ? "\(topic.replyCount) 条回复" : "还没有回复")
+            Spacer()
+            if onlyOP { Button("只看楼主 ×") { onlyOP = false }.buttonStyle(.plain).foregroundStyle(Color.brand) }
+        }
+        .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 4)
+
+        if onlyOP {
+            // Threads are incomplete when showing only the original poster, so list replies flat with quotes.
+            ForEach(store.replies.filter(\.isOP)) { reply in
+                Rectangle().fill(Color.hairline).frame(height: 0.5)
+                ReplyRow(reply: reply, quoted: store.conversation.parent(of: reply)) { focused = reply }
+                    .padding(.vertical, 16)
+            }
+        } else {
+            ForEach(store.rows) { row in ThreadRowView(row: row) { focused = row.reply } }
+        }
+        if store.moreFailed {
+            StatusView(title: "后面的回复没有加载出来") { Task { await store.loadMore() } }
+        } else if store.hasMore {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                .task(id: store.replies.count) { await store.loadMore() }
+        }
+    }
+}
+
+/// First comments sit at the edge; replies to them are indented one level and joined by a line.
+private struct ThreadRowView: View {
+    let row: ThreadRow
+    let openThread: () -> Void
+    private static let indent: CGFloat = 44
+
+    var body: some View {
+        let nested = row.root != nil
+        VStack(spacing: 0) {
+            if !nested { Rectangle().fill(Color.hairline).frame(height: 0.5) }
+            ReplyRow(reply: row.reply,
+                     quoted: nested ? nil : row.parent,
+                     // When replying to the first comment, the position already says so; do not repeat it.
+                     target: nested && row.parent?.id != row.root?.id ? row.parent : nil,
+                     avatarSize: nested ? 24 : 32, openThread: openThread)
+                .padding(.leading, nested ? Self.indent : 0)
+                .padding(.top, nested ? 10 : 16).padding(.bottom, row.continues ? 10 : 18)
+                .background {
+                    ThreadLine(nested: nested, continues: row.continues)
+                        .stroke(Color.selected, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .accessibilityHidden(true)
+                }
+        }
+    }
+}
+
+private struct ThreadLine: Shape {
+    let nested: Bool
+    let continues: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let x: CGFloat = 16  // Center line of the first comment's avatar
+        var path = Path()
+        if nested {
+            let y: CGFloat = 10 + 12, radius: CGFloat = 10  // Center line of the indented avatar
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: y - radius))
+            path.addQuadCurve(to: CGPoint(x: x + radius, y: y), control: CGPoint(x: x, y: y))
+            path.addLine(to: CGPoint(x: 38, y: y))
+        }
+        if continues {
+            path.move(to: CGPoint(x: x, y: nested ? 0 : 16 + 32 + 6))
+            path.addLine(to: CGPoint(x: x, y: rect.maxY))
+        }
+        return path
+    }
+}
+
+struct ReplyRow: View {
+    let reply: Reply
+    /// Quotes one line of the parent when it is not nearby.
+    var quoted: Reply?
+    /// Shows only the floor number when the parent is in the same thread but is not the first comment.
+    var target: Reply?
+    var avatarSize: CGFloat = 32
+    var openThread: () -> Void = {}
+
+    var body: some View {
+        HStack(alignment: .top, spacing: avatarSize < 32 ? 10 : 12) {
+            Avatar(url: reply.avatar, size: avatarSize)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    Text(reply.author).font(.app(14, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    if reply.isOP {
+                        Text("楼主").font(.app(12, .medium)).foregroundStyle(Color.brand).fixedSize()
+                    }
+                    if let target {
+                        Button(action: openThread) {
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.right").font(.system(size: 10, weight: .medium))
+                                Text("#\(target.floor)").monospacedDigit()
+                            }
+                            .font(.app(12)).foregroundStyle(Color.brand).fixedSize()
+                            .padding(.vertical, 12).padding(.horizontal, 6).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).padding(.vertical, -12).padding(.horizontal, -6)
+                        .accessibilityLabel("回复第 \(target.floor) 楼 \(target.author)")
+                        .accessibilityHint("查看对话").accessibilityIdentifier("parent")
+                    }
+                    Text(reply.date?.ago ?? "").font(.app(12)).foregroundStyle(Color.soft).fixedSize()
+                    Spacer(minLength: 4)
+                    if reply.thanks > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "heart")
+                            Text("\(reply.thanks)").monospacedDigit()
+                        }
+                        .font(.app(12)).foregroundStyle(Color.soft).fixedSize()
+                        .accessibilityElement().accessibilityLabel("\(reply.thanks) 次感谢")
+                    }
+                    Text("#\(reply.floor)").font(.app(12)).monospacedDigit().foregroundStyle(Color.soft).fixedSize()
+                        .accessibilityLabel("第 \(reply.floor) 楼")
+                }
+                if let quoted {
+                    Button(action: openThread) {
+                        Text("#\(quoted.floor) \(quoted.author)：\(quoted.content.plainText.replacingOccurrences(of: "\n", with: " "))")
+                            .font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
+                            .padding(.horizontal, 11).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.subtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("查看对话").accessibilityIdentifier("parent")
+                }
+                RichContent(blocks: reply.content, size: 16)
+            }
+        }
+    }
+}
+
+private struct ConversationSheet: View {
+    let replies: [Reply]
+    let focused: Int
+    let open: (Route) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: "对话")
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(replies) { reply in
+                        ReplyRow(reply: reply).padding(16).cardSurface()
+                            .overlay {
+                                if reply.id == focused {
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .strokeBorder(Color.brand.opacity(0.45), lineWidth: 1)
+                                }
+                            }
+                    }
+                }
+                .padding(.horizontal, 18).padding(.bottom, 30)
+            }
+        }
+        .contentLinks { dismiss(); open($0) }
+    }
+}
+
+private struct TopicActions: View {
+    let id: Int
+    let title: String
+    @Binding var onlyOP: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    private var url: URL { URL(string: "https://www.v2ex.com/t/\(id)")! }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: "更多")
+            VStack(spacing: 0) {
+                row("person", onlyOP ? "查看全部回复" : "只看楼主") { onlyOP.toggle(); dismiss() }
+                divider
+                ShareLink(item: url, subject: Text(title)) { label("square.and.arrow.up", "分享") }.buttonStyle(.plain)
+                divider
+                row("link", "复制链接") { UIPasteboard.general.url = url; Haptics.light(); dismiss() }
+                divider
+                row("safari", "在浏览器中打开") { openURL(url); dismiss() }
+            }
+            .cardSurface().padding(.horizontal, 18)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 52)
+    }
+    private func row(_ icon: String, _ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { label(icon, text) }.buttonStyle(.plain)
+    }
+    private func label(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 17)).frame(width: 22)
+            Text(text).font(.app(16))
+            Spacer()
+        }
+        .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+    }
+}
