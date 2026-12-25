@@ -27,6 +27,7 @@ struct RootView: View {
         .ignoresSafeArea()
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
         .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
+        .onChange(of: app.drawerOpen) { _, open in if open { SignInModel.prepare() } }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
         .sheet(isPresented: $app.showsAccount) {
             AccountSheet { app.drawerOpen = false; app.path = [$0] }.sheetStyle().presentationDetents([.height(400)])

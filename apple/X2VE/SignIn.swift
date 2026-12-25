@@ -5,43 +5,111 @@ import X2VEKit
 /// Runs V2EX's own sign-in page behind a native form. The page is shown only when it needs something the form
 /// cannot do, such as Cloudflare's human check, which is always left to the user.
 /// The password goes straight into the page and is never stored or logged.
+///
+/// Nobody should wait for the page: the form shows at once, and the page loads as soon as the sidebar opens.
 @MainActor @Observable
-final class SignInModel: NSObject, WKNavigationDelegate {
-    enum Step: Equatable { case loading, form, code, page, failed(String) }
+final class SignInModel: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    enum Step: Equatable { case form, code, page, failed(String) }
+    enum Captcha { case waiting, missing, image(UIImage), broken }
 
-    private(set) var step = Step.loading
-    private(set) var captcha: UIImage?
+    /// The one being prepared or used.
+    private static var prepared: SignInModel?
+
+    private(set) var step = Step.form
+    private(set) var captcha = Captcha.waiting
+    /// The page has its form, so there is something to submit to.
+    private(set) var isReady = false
+    /// The page shows something other than a form, usually Cloudflare's check.
+    private(set) var needsPage = false
+    private(set) var isSending = false
     /// The site's message about the last attempt.
     private(set) var problem: String?
     /// The user asked for the web page.
     private(set) var prefersPage = false
     private(set) var isDone = false
     @ObservationIgnored let web: WKWebView
-    @ObservationIgnored private var hasLanded = false
+    @ObservationIgnored private var landing: URL?
     @ObservationIgnored private var visit = 0
+    @ObservationIgnored private var loaded = Date.distantPast
 
-    override init() {
+    /// Loads the page ahead of time. It has to sit in the window, or WebKit would hold it back.
+    static func prepare() {
+        guard AccountModel.shared.account == nil, prepared == nil else { return }
+        let model = SignInModel()
+        prepared = model
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        model.web.frame = window?.bounds ?? .zero
+        model.web.accessibilityElementsHidden = true
+        window?.insertSubview(model.web, at: 0)
+        model.load()
+    }
+
+    /// Hands over the prepared page, or starts one. The form's token does not last forever, so old pages load again.
+    static func take() -> SignInModel {
+        prepare()
+        let model = prepared ?? SignInModel()
+        model.web.accessibilityElementsHidden = false
+        var isBroken = false
+        if case .broken = model.captcha { isBroken = true }  // For example offline when the sidebar opened
+        if isBroken || model.loaded.timeIntervalSinceNow < -300 { model.problem = nil; model.load() }
+        return model
+    }
+
+    static func discard(_ model: SignInModel) {
+        model.web.stopLoading()
+        model.web.removeFromSuperview()
+        if prepared === model { prepared = nil }
+    }
+
+    private static let world = WKContentWorld.defaultClient
+    /// Kept between visits, so files are cached and a passed human check is remembered like in any browser.
+    private static let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "6B0E6C0B-6B57-4C55-9B0A-0C2F3D1E7A10")!)
+
+    private override init() {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = Self.store
         web = WKWebView(frame: .zero, configuration: config)
         super.init()
         web.navigationDelegate = self
+        // The form is usable long before every picture and script on the page has loaded.
+        config.userContentController.add(WeakHandler(self), contentWorld: Self.world, name: "ready")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "webkit.messageHandlers.ready.postMessage('')", injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
     }
 
-    func start() {
-        if hasLanded { Task { await finish() }; return }
-        step = .loading
-        web.load(URLRequest(url: URL(string: V2EXClient.origin + "/signin")!))
+    func load() {
+        loaded = .now
+        step = prefersPage ? .page : .form
+        captcha = .waiting
+        isReady = false
+        needsPage = false
+        isSending = false
+        landing = nil
+        Task {
+            await Self.forgetSession()
+            web.load(URLRequest(url: V2EXClient.signInURL))
+        }
     }
 
-    func showPage() { prefersPage = true; step = .page }
+    func retry() {
+        if landing != nil { Task { await finish() } } else { load() }
+    }
+
+    /// The session lives in the app, not in this browser. Only Cloudflare's own cookies stay.
+    private static func forgetSession() async {
+        for cookie in await store.httpCookieStore.allCookies() where !["cf_clearance", "__cf_bm"].contains(cookie.name) {
+            await store.httpCookieStore.deleteCookie(cookie)
+        }
+    }
+
+    func showPage(asked: Bool = false) {
+        if asked { prefersPage = true }
+        step = .page
+    }
 
     func refreshCaptcha() async {
-        captcha = await image("""
-            const image = document.getElementById('captcha-image');
-            if (!image) return null;
-            await new Promise(done => { image.onload = done; image.onerror = done; setTimeout(done, 8000); image.click(); });
-            """)
+        captcha = .waiting
+        captcha = await image("image.click();")
     }
 
     func submit(name: String, password: String, captcha: String) async {
@@ -68,62 +136,79 @@ final class SignInModel: NSObject, WKNavigationDelegate {
     }
 
     private func send(_ script: String, _ values: [String: Any]) async {
-        guard let url = web.url, Self.isSite(url) else { return }
+        guard !isSending, let url = web.url, Self.isSite(url) else { return }
         problem = nil
-        step = .loading
-        let sent = try? await web.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? Bool
-        if sent != true { step = .page }  // The form is not what we expect
+        isSending = true
+        let sent = try? await web.callAsyncJavaScript(script, arguments: values, contentWorld: Self.world) as? Bool
+        if sent != true { isSending = false; step = .page }  // The form is not what we expect
     }
 
-    private func image(_ prepare: String = "const image = document.getElementById('captcha-image'); if (!image) return null;") async -> UIImage? {
-        let script = prepare + """
-
-            if (!image.naturalWidth) return null;
+    /// Reads the captcha as soon as it has loaded, after `prepare` has run.
+    private func image(_ prepare: String = "") async -> Captcha {
+        let answer = try? await web.callAsyncJavaScript("""
+            const image = document.getElementById('captcha-image');
+            if (!image) return 'missing';
+            const loaded = new Promise(done => { image.addEventListener('load', done); image.addEventListener('error', done); setTimeout(done, 10000); });
+            \(prepare)
+            if (\(prepare.isEmpty ? "!image.complete" : "true")) await loaded;
+            if (!image.naturalWidth) return '';
             const canvas = document.createElement('canvas');
             canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
             canvas.getContext('2d').drawImage(image, 0, 0);
             return canvas.toDataURL('image/png').split(',')[1];
-            """
-        let text = try? await web.callAsyncJavaScript(script, contentWorld: .defaultClient) as? String
-        return text.flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init)
+            """, contentWorld: Self.world) as? String
+        if answer == "missing" { return .missing }
+        return answer.flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init).map(Captcha.image) ?? .broken
     }
 
-    /// Works out what the loaded page asks for.
+    /// Works out what the page asks for, as soon as its markup is there.
     private func inspect() async {
         visit += 1
         let current = visit
         let answer = try? await web.callAsyncJavaScript("""
-            const box = [...document.querySelectorAll('.problem')].find(e => e.offsetParent && e.innerText.trim());
+            const box = [...document.querySelectorAll('.problem')].find(e => getComputedStyle(e).display != 'none' && e.innerText.trim());
             const lines = box ? [...box.querySelectorAll('li')].map(e => e.innerText.trim()) : [];
             const kind = document.querySelector('form input[type=password]') ? 'form'
                 : document.querySelector('form[action^="/2fa"] input:not([type=hidden]):not([type=submit])') ? 'code' : '';
             return { kind: kind, problem: box ? (lines.length ? lines.join('\\n') : box.innerText.trim()) : '' };
-            """, contentWorld: .defaultClient) as? [String: String]
+            """, contentWorld: Self.world) as? [String: String]
         guard current == visit else { return }
         problem = answer?["problem"].flatMap { $0.isEmpty ? nil : $0 }
-        if prefersPage { step = .page; return }
         switch answer?["kind"] {
         case "form":
-            captcha = await image()
-            if current == visit { step = .form }
-        case "code": step = .code
+            captcha = .waiting
+            isReady = true
+            needsPage = false
+            isSending = false
+            step = prefersPage ? .page : .form
+            let image = await image()
+            if current == visit { captcha = image }
+        case "code":
+            isSending = false
+            step = prefersPage ? .page : .code
         default:
-            // Usually Cloudflare. It often lets people through by itself, so wait a little before showing it.
-            try? await Task.sleep(for: .seconds(3))
-            if current == visit { step = .page }
+            // Usually Cloudflare. It often lets people through by itself, so wait a little before asking for help.
+            try? await Task.sleep(for: .seconds(2))
+            guard current == visit else { return }
+            needsPage = true
+            if isSending { isSending = false; step = .page }
         }
     }
 
     private func finish() async {
-        step = .loading
-        for cookie in await web.configuration.websiteDataStore.httpCookieStore.allCookies() { HTTPCookieStorage.shared.setCookie(cookie) }
+        isSending = true
+        step = .form
+        for cookie in await Self.store.httpCookieStore.allCookies() { HTTPCookieStorage.shared.setCookie(cookie) }
         do {
-            if try await AccountModel.shared.finishSignIn() { isDone = true }
-            else {
-                hasLanded = false
-                step = .failed(tr("V2EX did not accept the sign-in. Try again."))
+            if try await AccountModel.shared.finishSignIn(near: landing) {
+                await Self.forgetSession()
+                isDone = true
+                return
             }
+            landing = nil
+            step = .failed(tr("V2EX did not accept the sign-in. Try again."))
         } catch { step = .failed(error.localizedDescription) }
+        isSending = false
     }
 
     // MARK: Navigation
@@ -148,10 +233,16 @@ final class SignInModel: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { visit += 1 }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let url = webView.url else { return }
-        if Self.isStep(url) { Task { await inspect() } }
-        else if !hasLanded { hasLanded = true; Task { await finish() } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // Signed in. The cookies came with this answer, so the page itself is not needed.
+        guard let url = webView.url, !Self.isStep(url), landing == nil else { return }
+        landing = url
+        webView.stopLoading()
+        Task { await finish() }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if landing == nil, web.url.map(Self.isStep) == true { Task { await inspect() } }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
@@ -161,17 +252,30 @@ final class SignInModel: NSObject, WKNavigationDelegate {
         let error = error as NSError
         // Replaced by another navigation, or refused by the policy above.
         if error.code == NSURLErrorCancelled || error.domain == "WebKitErrorDomain" {
-            if !hasLanded, web.url.map(Self.isStep) == true { Task { await inspect() } }
+            if isSending, landing == nil { Task { await inspect() } }
             return
         }
-        step = .failed(V2EXError.offline.localizedDescription)
+        guard landing == nil else { return }
+        isSending = false
+        captcha = .broken
+        problem = V2EXError.offline.localizedDescription
+        if step == .page { step = .form }
+    }
+}
+
+/// The controller keeps its handlers alive, which would keep the model alive too.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    private weak var target: SignInModel?
+    init(_ target: SignInModel) { self.target = target }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(controller, didReceive: message)
     }
 }
 
 struct SignInSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var model = SignInModel()
+    @State private var model = SignInModel.take()
     @State private var name = ""
     @State private var password = ""
     @State private var captcha = ""
@@ -181,10 +285,14 @@ struct SignInSheet: View {
     private enum Field { case name, password, captcha, code }
 
     private var isReady: Bool {
-        model.step == .code ? !code.isEmpty : !name.isEmpty && !password.isEmpty && (model.captcha == nil || !captcha.isEmpty)
+        guard !model.isSending else { return false }
+        if model.step == .code { return !code.isEmpty }
+        guard model.isReady, !name.isEmpty, !password.isEmpty else { return false }
+        if case .missing = model.captcha { return true }
+        return !captcha.isEmpty
     }
 
-    /// Measured, so the sheet fits the form at any text size and has nothing to scroll. Kept while loading to avoid jumping.
+    /// Measured, so the sheet fits the form at any text size and has nothing to scroll. 
     @State private var headerHeight: CGFloat = 70
     @State private var formHeight: CGFloat = 340
 
@@ -206,27 +314,26 @@ struct SignInSheet: View {
             }
         }
         .presentationDetents([model.step == .page ? .large : .height(ceil(headerHeight + formHeight) + 1)])
-        .onAppear { model.start() }
+        .onDisappear { SignInModel.discard(model) }
         .onChange(of: model.isDone) { Haptics.light(); dismiss() }
+        .onChange(of: model.needsPage, initial: true) { _, needed in
+            // Do not take the form away from someone who is typing; the captcha's place offers the page instead.
+            if needed, focus == nil, name.isEmpty, password.isEmpty { model.showPage() }
+        }
+        .onChange(of: model.isSending) { _, sending in
+            guard !sending, model.step == .form, !name.isEmpty else { return }
+            captcha = ""  // Every attempt gets a new image
+            focus = password.isEmpty ? .password : .captcha
+        }
         .onChange(of: model.step) { _, step in
-            if step == .form {
-                captcha = ""  // Every attempt gets a new image
-                // At first, wait for a tap: the keyboard would push the sheet to the top of the screen.
-                if !name.isEmpty { focus = password.isEmpty ? .password : .captcha }
-            } else if step == .code { code = ""; focus = .code }
+            if step == .code { code = ""; focus = .code } else if step == .page { focus = nil }
         }
     }
 
     @ViewBuilder
     private var native: some View {
         switch model.step {
-        case .loading:
-            VStack(spacing: 14) {
-                ProgressView()
-                Text(tr("Connecting to V2EX")).font(.app(14)).foregroundStyle(Color.soft)
-            }
-            .padding(.top, 110)
-        case .failed(let message): StatusView(title: message) { model.start() }
+        case .failed(let message): StatusView(title: message) { model.retry() }
         case .form, .code:
             ScrollView { form.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 } }
                 .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
@@ -247,24 +354,22 @@ struct SignInSheet: View {
                     line
                     SecureField(tr("Password"), text: $password).textContentType(.password).submitLabel(.next)
                         .focused($focus, equals: .password).onSubmit { focus = .captcha }.fieldRow()
-                    if let image = model.captcha {
+                    if case .missing = model.captcha {} else {
                         line
                         HStack(spacing: 12) {
                             TextField(tr("Code in the image"), text: $captcha).submitLabel(.go).keyboardType(.asciiCapable)
                                 .focused($focus, equals: .captcha).onSubmit(send)
-                            Button { captcha = ""; Task { await model.refreshCaptcha() } } label: {
-                                Image(uiImage: image).resizable().scaledToFit().frame(width: 154, height: 44)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(tr("New image"))
+                            captchaImage.frame(width: 154, height: 44)
                         }
                         .fieldRow()
                     }
                 }
             }
+            .disabled(model.isSending)
             .cardSurface()
             Button(action: send) {
-                Text(tr("Sign in")).font(.app(16, .semibold)).foregroundStyle(isReady ? .white : Color.soft)
+                Group { if model.isSending { ProgressView() } else { Text(tr("Sign in")) } }
+                    .font(.app(16, .semibold)).foregroundStyle(isReady ? .white : Color.soft)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(isReady ? Color(red: 0.18, green: 0.44, blue: 0.85) : Color.selected, in: Capsule())
             }
@@ -273,11 +378,32 @@ struct SignInSheet: View {
             HStack {
                 Button(tr("Forgot password")) { openURL(URL(string: "https://www.v2ex.com/forgot")!) }
                 Spacer()
-                Button(tr("Use the web page")) { focus = nil; model.showPage() }
+                Button(tr("Use the web page")) { focus = nil; model.showPage(asked: true) }
             }
             .font(.app(14)).foregroundStyle(Color.brand).buttonStyle(.plain).frame(minHeight: 44).padding(.horizontal, 4)
         }
         .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private var captchaImage: some View {
+        switch model.captcha {
+        case .image(let image):
+            Button { captcha = ""; Task { await model.refreshCaptcha() } } label: {
+                Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain).accessibilityLabel(tr("New image"))
+        case .broken:
+            Button(tr("Retry")) { if model.isReady { Task { await model.refreshCaptcha() } } else { model.retry() } }
+                .buttonStyle(.plain).foregroundStyle(Color.brand).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .waiting, .missing:
+            if model.needsPage {
+                Button(tr("Human check")) { model.showPage() }
+                    .buttonStyle(.plain).foregroundStyle(Color.brand).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.subtle).overlay { ProgressView() }
+            }
+        }
     }
 
     private var line: some View { Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16) }
@@ -304,8 +430,16 @@ private extension View {
     }
 }
 
+/// Takes the page out of the window, where it may have been prepared.
 private struct PageView: UIViewRepresentable {
     let web: WKWebView
-    func makeUIView(context: Context) -> WKWebView { web }
-    func updateUIView(_ view: WKWebView, context: Context) {}
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        web.frame = view.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(web)
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) {}
 }

@@ -577,29 +577,6 @@
         }
       }
     },
-    "Connecting to V2EX": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to V2EX"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在连接 V2EX"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在連線 V2EX"
-          }
-        }
-      }
-    },
     "Conversation": {
       "extractionState": "manual",
       "localizations": {
@@ -895,6 +872,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "最熱"
+          }
+        }
+      }
+    },
+    "Human check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Human check"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真人验证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真人驗證"
           }
         }
       }

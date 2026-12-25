@@ -14,6 +14,14 @@ public struct V2EXClient: Sendable {
         return hosts.first { $0 == saved } ?? hosts[0]
     }
 
+    /// Where www.v2ex.com/signin redirects to. Going there directly saves a round trip and a second human check.
+    public static var signInURL: URL {
+        #if DEBUG
+        if let test = ProcessInfo.processInfo.environment["X2VE_HOST"] { return URL(string: test + "/signin")! }
+        #endif
+        return URL(string: "https://edge.v2ex.com/signin")!
+    }
+
     private let session: URLSession
     private let folder: URL
 
@@ -73,8 +81,10 @@ public struct V2EXClient: Sendable {
     // MARK: Session
 
     /// Finds the host that accepts the current cookies and keeps using it. nil if none does.
-    public func findAccount() async throws -> Account? {
-        for host in Self.hosts {
+    /// Tries the host the user ended up on first.
+    public func findAccount(near landing: URL? = nil) async throws -> Account? {
+        let near = Self.hosts.filter { URL(string: $0)?.host() == landing?.host() }
+        for host in near + Self.hosts.filter({ !near.contains($0) }) {
             UserDefaults.standard.set(host, forKey: Self.originKey)
             if let account = try PageParser.account(await html("/?tab=all")) { return account }
         }

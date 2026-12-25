@@ -30,8 +30,8 @@ final class AccountModel {
     }
 
     /// Call after the site's cookies are in place. Returns false if no host accepts them.
-    func finishSignIn() async throws -> Bool {
-        guard let found = try await V2EXClient.shared.findAccount() else { return false }
+    func finishSignIn(near landing: URL?) async throws -> Bool {
+        guard let found = try await V2EXClient.shared.findAccount(near: landing) else { return false }
         V2EXClient.shared.clearCache()
         changed = .now
         account = found
