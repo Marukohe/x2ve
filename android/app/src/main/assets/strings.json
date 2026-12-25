@@ -1,0 +1,569 @@
+{
+  "#%s %s: %s": {
+    "zh-Hans": "#%s %s：%s",
+    "zh-Hant": "#%s %s：%s"
+  },
+  "%s days ago": {
+    "one": "%s day ago",
+    "zh-Hans": "%s 天前",
+    "zh-Hant": "%s 天前"
+  },
+  "%s hr ago": {
+    "zh-Hans": "%s 小时前",
+    "zh-Hant": "%s 小時前"
+  },
+  "%s min ago": {
+    "zh-Hans": "%s 分钟前",
+    "zh-Hant": "%s 分鐘前"
+  },
+  "%s replies": {
+    "one": "%s reply",
+    "zh-Hans": "%s 条回复",
+    "zh-Hant": "%s 則回覆"
+  },
+  "%s unread": {
+    "zh-Hans": "%s 条未读",
+    "zh-Hant": "%s 則未讀"
+  },
+  "%s's page": {
+    "zh-Hans": "%s 的主页",
+    "zh-Hant": "%s 的主頁"
+  },
+  "%s. Showing earlier content.": {
+    "zh-Hans": "%s，当前是上次的内容",
+    "zh-Hant": "%s，目前是上次的內容"
+  },
+  "Account": {
+    "zh-Hans": "账号",
+    "zh-Hant": "帳號"
+  },
+  "Actions for floor %s": {
+    "zh-Hans": "第 %s 楼的操作",
+    "zh-Hant": "第 %s 樓的操作"
+  },
+  "Add to favorites": {
+    "zh-Hans": "加入收藏",
+    "zh-Hant": "加入收藏"
+  },
+  "Added to favorites": {
+    "zh-Hans": "已加入收藏",
+    "zh-Hant": "已加入收藏"
+  },
+  "All": {
+    "zh-Hans": "全部",
+    "zh-Hant": "全部"
+  },
+  "All nodes": {
+    "zh-Hans": "全部节点",
+    "zh-Hant": "全部節點"
+  },
+  "Already thanked": {
+    "zh-Hans": "已感谢",
+    "zh-Hant": "已感謝"
+  },
+  "Appearance": {
+    "zh-Hans": "外观",
+    "zh-Hant": "外觀"
+  },
+  "Back": {
+    "zh-Hans": "返回",
+    "zh-Hant": "返回"
+  },
+  "Block %s": {
+    "zh-Hans": "屏蔽 %s",
+    "zh-Hant": "封鎖 %s"
+  },
+  "Blocked %s": {
+    "zh-Hans": "已屏蔽 %s",
+    "zh-Hant": "已封鎖 %s"
+  },
+  "Blocked users": {
+    "zh-Hans": "已屏蔽的用户",
+    "zh-Hant": "已封鎖的使用者"
+  },
+  "Bold": {
+    "zh-Hans": "粗体",
+    "zh-Hant": "粗體"
+  },
+  "Bulleted list": {
+    "zh-Hans": "无序列表",
+    "zh-Hant": "項目符號列表"
+  },
+  "Cancel": {
+    "zh-Hans": "取消",
+    "zh-Hant": "取消"
+  },
+  "Cannot reach V2EX. Check your network": {
+    "zh-Hans": "连不上 V2EX，请检查网络",
+    "zh-Hant": "連不上 V2EX，請檢查網路"
+  },
+  "Choose a topic": {
+    "zh-Hans": "选择一个主题",
+    "zh-Hant": "選擇一個主題"
+  },
+  "City": {
+    "zh-Hans": "城市",
+    "zh-Hant": "城市"
+  },
+  "Clear offline content": {
+    "zh-Hans": "清除离线内容",
+    "zh-Hant": "清除離線內容"
+  },
+  "Cleared": {
+    "zh-Hans": "已清除",
+    "zh-Hant": "已清除"
+  },
+  "Close": {
+    "zh-Hans": "关闭",
+    "zh-Hant": "關閉"
+  },
+  "Code": {
+    "zh-Hans": "代码",
+    "zh-Hant": "程式碼"
+  },
+  "Code in the image": {
+    "zh-Hans": "图中的验证码",
+    "zh-Hant": "圖中的驗證碼"
+  },
+  "Conversation": {
+    "zh-Hans": "对话",
+    "zh-Hant": "對話"
+  },
+  "Copy link": {
+    "zh-Hans": "复制链接",
+    "zh-Hant": "複製連結"
+  },
+  "Could not load more replies": {
+    "zh-Hans": "后面的回复没有加载出来",
+    "zh-Hant": "後面的回覆沒有載入"
+  },
+  "Creative": {
+    "zh-Hans": "创意",
+    "zh-Hant": "創意"
+  },
+  "Dark": {
+    "zh-Hans": "深色",
+    "zh-Hant": "深色"
+  },
+  "Deals": {
+    "zh-Hans": "交易",
+    "zh-Hant": "交易"
+  },
+  "Default": {
+    "zh-Hans": "标准",
+    "zh-Hant": "標準"
+  },
+  "Favorites": {
+    "zh-Hans": "收藏",
+    "zh-Hant": "收藏"
+  },
+  "Find a node": {
+    "zh-Hans": "查找节点",
+    "zh-Hant": "尋找節點"
+  },
+  "Floor %s": {
+    "zh-Hans": "第 %s 楼",
+    "zh-Hant": "第 %s 樓"
+  },
+  "Forgot password": {
+    "zh-Hans": "忘记密码",
+    "zh-Hant": "忘記密碼"
+  },
+  "Haptics": {
+    "zh-Hans": "触感反馈",
+    "zh-Hant": "觸覺回饋"
+  },
+  "Hide keyboard": {
+    "zh-Hans": "收起键盘",
+    "zh-Hant": "收起鍵盤"
+  },
+  "Hot": {
+    "zh-Hans": "最热",
+    "zh-Hant": "最熱"
+  },
+  "Human check": {
+    "zh-Hans": "真人验证",
+    "zh-Hant": "真人驗證"
+  },
+  "Image": {
+    "zh-Hans": "图片",
+    "zh-Hant": "圖片"
+  },
+  "Image failed to load": {
+    "zh-Hans": "图片没有加载出来",
+    "zh-Hant": "圖片沒有載入"
+  },
+  "Image failed to load. Tap to retry.": {
+    "zh-Hans": "图片没有加载出来，点按重试",
+    "zh-Hant": "圖片沒有載入，點一下重試"
+  },
+  "Italic": {
+    "zh-Hans": "斜体",
+    "zh-Hant": "斜體"
+  },
+  "Jobs": {
+    "zh-Hans": "酷工作",
+    "zh-Hant": "酷工作"
+  },
+  "Just now": {
+    "zh-Hans": "刚刚",
+    "zh-Hant": "剛剛"
+  },
+  "Keep writing": {
+    "zh-Hans": "继续编辑",
+    "zh-Hant": "繼續編輯"
+  },
+  "Language": {
+    "zh-Hans": "语言",
+    "zh-Hant": "語言"
+  },
+  "Large": {
+    "zh-Hans": "大",
+    "zh-Hant": "大"
+  },
+  "Light": {
+    "zh-Hans": "浅色",
+    "zh-Hant": "淺色"
+  },
+  "Link": {
+    "zh-Hans": "链接",
+    "zh-Hant": "連結"
+  },
+  "Loading": {
+    "zh-Hans": "正在读取",
+    "zh-Hant": "正在讀取"
+  },
+  "Log in to view this": {
+    "zh-Hans": "这里需要登录后才能查看",
+    "zh-Hant": "這裡需要登入後才能查看"
+  },
+  "Member #%s": {
+    "zh-Hans": "第 %s 号会员",
+    "zh-Hant": "第 %s 號會員"
+  },
+  "Moderator": {
+    "zh-Hans": "管理员",
+    "zh-Hant": "管理員"
+  },
+  "More": {
+    "zh-Hans": "更多",
+    "zh-Hant": "更多"
+  },
+  "New image": {
+    "zh-Hans": "换一张验证码",
+    "zh-Hant": "換一張驗證碼"
+  },
+  "No matching node": {
+    "zh-Hans": "没有找到这个节点",
+    "zh-Hant": "沒有找到這個節點"
+  },
+  "No notifications yet": {
+    "zh-Hans": "还没有提醒",
+    "zh-Hant": "還沒有提醒"
+  },
+  "No replies yet": {
+    "zh-Hans": "还没有回复",
+    "zh-Hant": "還沒有回覆"
+  },
+  "No topics here yet": {
+    "zh-Hans": "这里还没有主题",
+    "zh-Hant": "這裡還沒有主題"
+  },
+  "Notifications": {
+    "zh-Hans": "提醒",
+    "zh-Hant": "提醒"
+  },
+  "Numbered list": {
+    "zh-Hans": "有序列表",
+    "zh-Hant": "編號列表"
+  },
+  "OK": {
+    "zh-Hans": "好",
+    "zh-Hant": "好"
+  },
+  "OP": {
+    "zh-Hans": "楼主",
+    "zh-Hant": "樓主"
+  },
+  "OP only": {
+    "zh-Hans": "只看楼主",
+    "zh-Hant": "只看樓主"
+  },
+  "OP only ×": {
+    "zh-Hans": "只看楼主 ×",
+    "zh-Hant": "只看樓主 ×"
+  },
+  "Open in browser": {
+    "zh-Hans": "在浏览器中打开",
+    "zh-Hant": "在瀏覽器中打開"
+  },
+  "Open sidebar": {
+    "zh-Hans": "打开侧栏",
+    "zh-Hant": "打開側邊欄"
+  },
+  "Password": {
+    "zh-Hans": "密码",
+    "zh-Hant": "密碼"
+  },
+  "Pin %s to sidebar": {
+    "zh-Hans": "把%s固定到侧栏",
+    "zh-Hant": "把%s固定到側邊欄"
+  },
+  "Pin to sidebar": {
+    "zh-Hans": "固定到侧栏",
+    "zh-Hant": "固定到側邊欄"
+  },
+  "Play": {
+    "zh-Hans": "好玩",
+    "zh-Hant": "好玩"
+  },
+  "Preview": {
+    "zh-Hans": "预览",
+    "zh-Hant": "預覽"
+  },
+  "Q&A": {
+    "zh-Hans": "问与答",
+    "zh-Hant": "問與答"
+  },
+  "Quote": {
+    "zh-Hans": "引用",
+    "zh-Hant": "引用"
+  },
+  "Remove %s from sidebar": {
+    "zh-Hans": "从侧栏移除%s",
+    "zh-Hant": "從側邊欄移除%s"
+  },
+  "Remove from favorites": {
+    "zh-Hans": "取消收藏",
+    "zh-Hant": "取消收藏"
+  },
+  "Remove from sidebar": {
+    "zh-Hans": "从侧栏移除",
+    "zh-Hant": "從側邊欄移除"
+  },
+  "Removed from favorites": {
+    "zh-Hans": "已取消收藏",
+    "zh-Hant": "已取消收藏"
+  },
+  "Replies": {
+    "zh-Hans": "回复",
+    "zh-Hant": "回覆"
+  },
+  "Reply": {
+    "zh-Hans": "回复",
+    "zh-Hant": "回覆"
+  },
+  "Reply sent": {
+    "zh-Hans": "回复已发送",
+    "zh-Hant": "回覆已送出"
+  },
+  "Reply to floor %s, %s": {
+    "zh-Hans": "回复第 %s 楼 %s",
+    "zh-Hant": "回覆第 %s 樓 %s"
+  },
+  "Report topic": {
+    "zh-Hans": "举报主题",
+    "zh-Hant": "檢舉主題"
+  },
+  "Reported to V2EX": {
+    "zh-Hans": "已向 V2EX 举报",
+    "zh-Hant": "已向 V2EX 檢舉"
+  },
+  "Retry": {
+    "zh-Hans": "重试",
+    "zh-Hant": "重試"
+  },
+  "Search nodes": {
+    "zh-Hans": "搜索节点",
+    "zh-Hant": "搜尋節點"
+  },
+  "Send": {
+    "zh-Hans": "发送",
+    "zh-Hant": "傳送"
+  },
+  "Send thanks": {
+    "zh-Hans": "感谢",
+    "zh-Hant": "感謝"
+  },
+  "Send thanks?": {
+    "zh-Hans": "发送感谢？",
+    "zh-Hant": "傳送感謝？"
+  },
+  "Settings": {
+    "zh-Hans": "设置",
+    "zh-Hant": "設定"
+  },
+  "Share": {
+    "zh-Hans": "分享",
+    "zh-Hant": "分享"
+  },
+  "Share image": {
+    "zh-Hans": "分享图片",
+    "zh-Hant": "分享圖片"
+  },
+  "Show all replies": {
+    "zh-Hans": "查看全部回复",
+    "zh-Hant": "查看全部回覆"
+  },
+  "Sign in": {
+    "zh-Hans": "登录",
+    "zh-Hant": "登入"
+  },
+  "Sign in to V2EX": {
+    "zh-Hans": "登录 V2EX",
+    "zh-Hant": "登入 V2EX"
+  },
+  "Sign out": {
+    "zh-Hans": "退出登录",
+    "zh-Hant": "登出"
+  },
+  "Small": {
+    "zh-Hans": "小",
+    "zh-Hant": "小"
+  },
+  "Supplement %s": {
+    "zh-Hans": "附言 %s",
+    "zh-Hant": "附言 %s"
+  },
+  "System": {
+    "zh-Hans": "跟随系统",
+    "zh-Hant": "跟隨系統"
+  },
+  "Tech": {
+    "zh-Hans": "技术",
+    "zh-Hant": "技術"
+  },
+  "Text size": {
+    "zh-Hans": "字号",
+    "zh-Hant": "字級"
+  },
+  "Thank the author": {
+    "zh-Hans": "感谢作者",
+    "zh-Hant": "感謝作者"
+  },
+  "Thanked %s times": {
+    "one": "Thanked once",
+    "zh-Hans": "%s 次感谢",
+    "zh-Hant": "%s 次感謝"
+  },
+  "Thanks sent": {
+    "zh-Hans": "感谢已发送",
+    "zh-Hant": "感謝已送出"
+  },
+  "That did not work": {
+    "zh-Hans": "操作没有成功",
+    "zh-Hant": "操作沒有成功"
+  },
+  "The connection broke, so this may already have gone through. Refresh and check before trying again": {
+    "zh-Hans": "连接中断，这次操作可能已经成功。先刷新确认，再决定要不要重试",
+    "zh-Hant": "連線中斷，這次操作可能已經成功。先重新整理確認，再決定要不要重試"
+  },
+  "The page layout changed and cannot be read for now": {
+    "zh-Hans": "页面结构变了，暂时无法读取",
+    "zh-Hant": "頁面結構變了，暫時無法讀取"
+  },
+  "This does not exist or you do not have access": {
+    "zh-Hans": "内容不存在，或者没有权限查看",
+    "zh-Hant": "內容不存在，或者沒有權限查看"
+  },
+  "This is V2EX's own page. Google sign-in does not work inside apps.": {
+    "zh-Hans": "这是 V2EX 自己的登录页。Google 登录在 app 内无法使用。",
+    "zh-Hant": "這是 V2EX 自己的登入頁。Google 登入在 app 內無法使用。"
+  },
+  "This user keeps their topics hidden": {
+    "zh-Hans": "对方隐藏了主题列表",
+    "zh-Hant": "對方隱藏了主題列表"
+  },
+  "Too many requests. Try again later": {
+    "zh-Hans": "请求太频繁，过一会儿再试",
+    "zh-Hant": "請求太頻繁，過一會兒再試"
+  },
+  "Topics": {
+    "zh-Hans": "主题",
+    "zh-Hant": "主題"
+  },
+  "Two-step code": {
+    "zh-Hans": "两步验证码",
+    "zh-Hant": "兩步驟驗證碼"
+  },
+  "Unblock": {
+    "zh-Hans": "取消屏蔽",
+    "zh-Hant": "解除封鎖"
+  },
+  "Use the web page": {
+    "zh-Hans": "改用网页登录",
+    "zh-Hant": "改用網頁登入"
+  },
+  "Username": {
+    "zh-Hans": "用户名",
+    "zh-Hant": "使用者名稱"
+  },
+  "V2EX did not accept the sign-in. Try again.": {
+    "zh-Hans": "V2EX 没有接受这次登录，请再试一次",
+    "zh-Hant": "V2EX 沒有接受這次登入，請再試一次"
+  },
+  "V2EX has a problem right now (%s)": {
+    "zh-Hans": "V2EX 暂时出错了（%s）",
+    "zh-Hant": "V2EX 暫時出錯了（%s）"
+  },
+  "V2EX needs you to finish this step on its page. The form comes back afterwards.": {
+    "zh-Hans": "这一步需要你在 V2EX 的页面上完成，之后会回到登录表单。",
+    "zh-Hant": "這一步需要你在 V2EX 的頁面上完成，之後會回到登入表單。"
+  },
+  "V2EX refused this. Try again later": {
+    "zh-Hans": "V2EX 拒绝了这次操作，过一会儿再试",
+    "zh-Hant": "V2EX 拒絕了這次操作，過一會兒再試"
+  },
+  "V2EX takes some of your coins for this, and it cannot be undone.": {
+    "zh-Hans": "V2EX 会扣除你的一些铜币，而且无法撤销。",
+    "zh-Hant": "V2EX 會扣除你的一些銅幣，而且無法復原。"
+  },
+  "V2EX wants to check that you are human, which cannot be done here. Try again later or use the browser": {
+    "zh-Hans": "V2EX 要求真人验证，这里无法完成。过一会儿再试，或改用浏览器",
+    "zh-Hant": "V2EX 要求真人驗證，這裡無法完成。過一會兒再試，或改用瀏覽器"
+  },
+  "View conversation": {
+    "zh-Hans": "查看对话",
+    "zh-Hant": "查看對話"
+  },
+  "Write a reply": {
+    "zh-Hans": "写回复",
+    "zh-Hant": "寫回覆"
+  },
+  "X-Large": {
+    "zh-Hans": "特大",
+    "zh-Hant": "特大"
+  },
+  "You blocked this user": {
+    "zh-Hans": "你已屏蔽这位用户",
+    "zh-Hant": "你已封鎖這位使用者"
+  },
+  "Your password is sent only to V2EX. x2ve does not save it.": {
+    "zh-Hans": "密码只会发给 V2EX，x2ve 不会保存。",
+    "zh-Hant": "密碼只會傳給 V2EX，x2ve 不會儲存。"
+  },
+  "[image]": {
+    "zh-Hans": "[图片]",
+    "zh-Hant": "[圖片]"
+  },
+  "joined %s": {
+    "zh-Hans": "%s 加入",
+    "zh-Hant": "%s 加入"
+  },
+  "mentioned you": {
+    "zh-Hans": "提到了你",
+    "zh-Hant": "提到了你"
+  },
+  "replied to you": {
+    "zh-Hans": "回复了你",
+    "zh-Hant": "回覆了你"
+  },
+  "saved your topic": {
+    "zh-Hans": "收藏了你的主题",
+    "zh-Hant": "收藏了你的主題"
+  },
+  "thanked you": {
+    "zh-Hans": "感谢了你",
+    "zh-Hant": "感謝了你"
+  }
+}

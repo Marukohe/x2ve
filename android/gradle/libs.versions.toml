@@ -1,0 +1,38 @@
+[versions]
+android = "9.5.3"
+kotlin = "2.5.0"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+lifecycle = "2.11.1"
+navigation3 = "1.2.2"
+coil = "3.7.0"
+
+[libraries]
+jsoup = "org.jsoup:jsoup:1.24.1"
+okhttp = "com.squareup.okhttp3:okhttp:5.5.1"
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+serialization = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
+compose-bom = "androidx.compose:compose-bom:2026.12.00"
+compose-foundation.module = "androidx.compose.foundation:foundation"
+compose-material3.module = "androidx.compose.material3:material3"
+compose-test.module = "androidx.compose.ui:ui-test-junit4"
+compose-test-manifest.module = "androidx.compose.ui:ui-test-manifest"
+activity-compose = "androidx.activity:activity-compose:1.13.1"
+core-ktx = "androidx.core:core-ktx:1.20.0"
+lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
+navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
+test-runner = "androidx.test:runner:1.7.0"
+test-junit = "androidx.test.ext:junit:1.3.0"
+
+browser = "androidx.browser:browser:1.10.0"
+
+[plugins]
+android = { id = "com.android.application", version.ref = "android" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

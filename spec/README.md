@@ -5,7 +5,7 @@ This directory holds the conventions all three follow. Change behavior here firs
 
 ## Data sources
 
-Reading works by parsing web pages and needs no login. Requests send `Accept-Language: zh-CN`.
+Reading works by parsing web pages and needs no login. Requests send `Accept-Language: zh-CN`. The user agent must not say "Android", or the site sends its mobile pages, which have other markup.
 
 | Content | Address | Paging |
 |---|---|---|

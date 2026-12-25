@@ -1,0 +1,289 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package com.marukohe.x2ve
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.marukohe.x2ve.core.Block
+import com.marukohe.x2ve.core.MarkdownEditing
+import com.marukohe.x2ve.core.Reply
+import com.marukohe.x2ve.core.TextEdit
+import com.marukohe.x2ve.core.V2EXError
+import com.marukohe.x2ve.core.plainText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The reply being written. It is apart from the topic, so that typing never redraws the topic. */
+class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
+    val field = TextFieldState(app.drafts[key(topic, null)].orEmpty())
+    /** The reply being answered; null for the topic itself. */
+    var parent: Reply? by mutableStateOf(null)
+        private set
+    var isActive by mutableStateOf(false)
+        private set
+    /** Counts requests for the keyboard. Zero once it is there to stay. */
+    var opening by mutableIntStateOf(0)
+    var isSending by mutableStateOf(false)
+        private set
+    var isPreviewing by mutableStateOf(false)
+        private set
+    var preview: List<Block>? by mutableStateOf(null)
+        private set
+    var error: String? by mutableStateOf(null)
+        private set
+    var sent: () -> Unit = {}
+    val text get() = field.text.toString().trim()
+    val isEmpty by derivedStateOf { field.text.isBlank() }
+
+    init {
+        scope.launch {
+            snapshotFlow { field.text.toString() }.collect { text ->
+                app.drafts[key(topic, parent)] = text
+                isPreviewing = false  // Typing goes back to writing
+            }
+        }
+    }
+
+    private fun key(topic: Int, parent: Reply?) = "$topic-${parent?.id ?: 0}"
+
+    fun open(reply: Reply? = null) {
+        if (reply?.id != parent?.id) {
+            app.drafts[key(topic, parent)] = field.text.toString()
+            parent = reply
+            field.setTextAndPlaceCursorAtEnd(app.drafts[key(topic, reply)].orEmpty())
+        }
+        error = null
+        isPreviewing = false
+        isActive = true
+        opening++
+    }
+
+    fun close() {
+        opening = 0
+        isActive = false
+        isPreviewing = false
+        error = null
+        if (parent != null) {
+            app.drafts[key(topic, parent)] = field.text.toString()
+            parent = null
+            field.setTextAndPlaceCursorAtEnd(app.drafts[key(topic, null)].orEmpty())
+        }
+    }
+
+    /** The user is done for now: an empty bar closes, and a draft stays in view. */
+    fun keyboardHidden() { if (isEmpty && !isSending && error == null) close() }
+
+    fun apply(change: (String, Int, Int) -> TextEdit) = field.edit {
+        val edit = change(asCharSequence().toString(), selection.min, selection.max)
+        replace(edit.start, edit.end, edit.text)
+        selection = TextRange(edit.selectionStart, edit.selectionEnd)
+    }
+
+    fun togglePreview() {
+        isPreviewing = !isPreviewing
+        if (!isPreviewing) return
+        preview = null
+        error = null
+        val content = text
+        scope.launch {
+            try { val blocks = client.previewReply(content, parent); if (isPreviewing && content == text) preview = blocks }
+            catch (failure: V2EXError) { isPreviewing = false; error = failure.text }
+        }
+    }
+
+    fun send() {
+        if (isSending || isEmpty) return
+        isSending = true
+        error = null
+        scope.launch {
+            try {
+                client.reply(text, topic, parent)
+                field.clearText()
+                app.drafts.remove(key(topic, parent))
+                close()
+                sent()
+            } catch (failure: V2EXError) {
+                isPreviewing = false
+                error = failure.text
+            } finally { isSending = false }
+        }
+    }
+}
+
+/** Starts the next item when Enter is pressed in a quote or list. */
+private val continueLists = InputTransformation {
+    if (changes.changeCount != 1) return@InputTransformation
+    val new = changes.getRange(0)
+    val old = changes.getOriginalRange(0)
+    if (old.length != 0 || new.length != 1 || asCharSequence()[new.min] != '\n') return@InputTransformation
+    val edit = MarkdownEditing.newline(originalText.toString(), old.min) ?: return@InputTransformation
+    revertAllChanges()
+    replace(edit.start, edit.end, edit.text)
+    selection = TextRange(edit.selectionStart, edit.selectionEnd)
+}
+
+/** While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text. */
+@Composable
+fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Unit) {
+    if (!state.isActive) {
+        Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterEnd) {
+            // The accent color says that an unsent reply is waiting.
+            RoundButton("edit_square", tr("Write a reply"), Modifier.size(50.dp), if (state.isEmpty) Palette.ink else Palette.accent) {
+                if (account.current == null) app.showsSignIn = true else state.open()
+            }
+        }
+        return
+    }
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val isKeyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    val latestOpened by rememberUpdatedState(opened)
+    var isFocused by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+
+    LaunchedEffect(state.opening) {
+        if (state.opening == 0) return@LaunchedEffect
+        // The sheet this came from is still closing and may take the focus back, so insist until the keyboard stays.
+        // With a hardware keyboard it never comes, so give up after a while.
+        var steady = 0
+        for (step in 0 until 25) {
+            if (isKeyboardVisible && isFocused) { if (++steady == 4) break }
+            else { steady = 0; if (step % 5 == 0) { focus.requestFocus(); keyboard?.show() } }
+            delay(80)
+        }
+        latestOpened()
+        state.opening = 0
+    }
+    LaunchedEffect(Unit) {
+        var was = false
+        snapshotFlow { isKeyboardVisible }.collect { visible ->
+            if (was && !visible && state.opening == 0) { focusManager.clearFocus(); state.keyboardHidden() }
+            was = visible
+        }
+    }
+
+    val shape = RoundedCornerShape(22.dp)
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(6.dp, shape, ambientColor = Color(0x50000000), spotColor = Color(0x50000000))
+        .background(Palette.card, shape).border(0.7.dp, Palette.line, shape).clip(shape).animateContentSize()) {
+        val showsTarget = state.parent != null || !isFocused
+        if (showsTarget) Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(state.parent?.let { quote(it) } ?: tr("Reply"), Modifier.weight(1f), color = Palette.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(13))
+            Box(Modifier.size(48.dp, 40.dp).clickable(!state.isSending, role = Role.Button) { focusManager.clearFocus(); state.close() }
+                .semantics { contentDescription = tr("Close") }, contentAlignment = Alignment.Center) { Symbol("close", 18, Palette.soft) }
+        }
+        state.error?.let { Text(it, Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), color = Palette.error, style = font(13)) }
+        val top = if (showsTarget) 4.dp else 14.dp
+        if (state.isPreviewing) {
+            val blocks = state.preview
+            if (blocks == null) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), Palette.soft, 2.dp) }
+            else Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = if (showsTarget) 11.dp else 20.dp, bottom = 11.dp)) {
+                RichContent(blocks, 16)
+            }
+        }
+        val label = tr("Write a reply")
+        BasicTextField(state.field,
+            // Stays in place under the preview, so the keyboard stays too.
+            (if (state.isPreviewing) Modifier.height(0.dp) else Modifier).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = top, bottom = 8.dp)
+                .focusRequester(focus).onFocusChanged { isFocused = it.isFocused }.semantics { contentDescription = label }
+                .onPreviewKeyEvent { event ->
+                    (event.key == Key.Enter && event.isCtrlPressed).also { if (it && event.type == KeyEventType.KeyDown) state.send() }
+                },
+            readOnly = state.isSending, inputTransformation = continueLists, textStyle = font(17, spacing = 1.4f).copy(color = Palette.ink),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), lineLimits = TextFieldLineLimits.MultiLine(1, 6),
+            cursorBrush = SolidColor(Palette.accent), scrollState = scroll,
+            decorator = { inner -> Box { if (state.field.text.isEmpty()) Text(label, color = Palette.soft, style = font(17, spacing = 1.4f)); inner() } })
+        Row(Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).alpha(if (state.isPreviewing) 0.35f else 1f).horizontalScroll(rememberScrollState())) {
+                @Composable fun tool(icon: String, name: String, change: (String, Int, Int) -> TextEdit) =
+                    BarButton(icon, name, Modifier.width(36.dp), isEnabled = !state.isPreviewing && !state.isSending) { state.apply(change) }
+                tool("format_bold", tr("Bold")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "**") }
+                tool("format_italic", tr("Italic")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "*") }
+                tool("link", tr("Link"), MarkdownEditing::link)
+                tool("code", tr("Code"), MarkdownEditing::code)
+                tool("format_quote", tr("Quote")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Quote, text, start, end) }
+                tool("format_list_bulleted", tr("Bulleted list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Bullets, text, start, end) }
+                tool("format_list_numbered", tr("Numbered list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Numbers, text, start, end) }
+            }
+            if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
+            BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
+                Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
+                isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview() }
+            val isOff = state.isEmpty || state.isSending
+            Box(Modifier.size(48.dp).clickable(!isOff, role = Role.Button) { state.send() }.semantics { contentDescription = tr("Send") }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).background(if (isOff) Palette.selected else filledAccent, CircleShape), contentAlignment = Alignment.Center) {
+                    if (state.isSending) CircularProgressIndicator(Modifier.size(18.dp), Palette.soft, 2.dp)
+                    else Symbol("arrow_upward", 20, if (isOff) Palette.soft else Color.White)
+                }
+            }
+        }
+    }
+}
+
+/** One line of a reply, for showing which one is meant. */
+@Composable
+fun quote(reply: Reply) = tr("#%s %s: %s", reply.floor, reply.author, reply.content.plainText(tr("[image]")).replace('\n', ' '))

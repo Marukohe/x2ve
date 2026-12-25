@@ -1,0 +1,239 @@
+@file:OptIn(ExperimentalTestApi::class)
+
+package com.marukohe.x2ve
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.net.URL
+
+/** Account features against apple/scripts/mock-v2ex.py; scripts/test.sh starts it. Nothing here reaches the real site. */
+class AccountTest {
+    @get:Rule val rule = createEmptyComposeRule()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    private fun get(path: String) = URL(HOST + path).readText()
+
+    private fun launch(route: Route? = null, reset: String = "/reset") {
+        get(reset)
+        val context = instrumentation.targetContext.applicationContext as X2VEApplication
+        instrumentation.runOnMainSync {
+            val preferences = context.getSharedPreferences("test", Context.MODE_PRIVATE)
+            preferences.edit().clear().commit()
+            context.cacheDir.resolve("test-pages").deleteRecursively()
+            settings.language = Language.Simplified
+            context.start(preferences, HOST)
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        if (route != null) instrumentation.runOnMainSync { app.open(route) }
+    }
+
+    /** Keeps a picture of where a test stopped. */
+    @get:Rule(order = 1) val watcher = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) = shot("failed-${description.methodName}")
+        override fun finished(description: Description) { scenario?.close() }
+    }
+
+    private fun either(text: String): SemanticsMatcher = hasText(text) or hasContentDescription(text)
+    private fun see(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or hasContentDescription(text), 20_000)
+    private fun gone(text: String) = rule.waitUntilDoesNotExist(either(text), 10_000)
+    private fun tap(text: String) { rule.waitUntilAtLeastOneExists(either(text), 15_000); rule.onAllNodes(either(text)).onLast().performClick() }
+
+    private fun shot(name: String) {
+        val folder = instrumentation.targetContext.getExternalFilesDir("shots")!!.apply { mkdirs() }
+        folder.resolve("$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun field(label: String) = rule.onNode(hasSetTextAction() and hasContentDescription(label))
+
+    private fun text(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    private fun signIn(name: String = "me", password: String = "right") {
+        see("用户名")
+        rule.waitUntil(20_000) { SignInModel.current?.captcha is SignInModel.Captcha.Ready }
+        field("用户名").performTextReplacement(name)
+        field("密码").performTextReplacement(password)
+        field("图中的验证码").performTextReplacement("abcd")
+        shot("sign-in")
+        rule.onAllNodesWithText("登录").onLast().performClick()
+    }
+
+    @Test fun signInNotificationsAndSignOut() {
+        launch()
+        see("Mock topic")
+        tap("打开侧栏")
+        tap("登录")
+        signIn(password = "wrong")
+        see("Wrong password")
+        signIn()
+        gone("用户名")
+        see("账号, 2 条未读")
+        tap("账号, 2 条未读")
+        shot("account")
+        tap("提醒")
+        see("回复了你")
+        see("Nice work")
+        shot("notifications")
+        assertEquals(0, account.unread)
+        tap("返回")
+        tap("打开侧栏")
+        tap("账号")
+        tap("退出登录")
+        rule.waitUntil(10_000) { account.current == null }
+    }
+
+    @Test fun humanCheckAndTwoStep() {
+        launch(Route.Topic(8), "/reset?check=1")
+        see("这里需要登录后才能查看")
+        rule.onAllNodesWithText("登录").onFirst().performClick()  // The hidden sidebar has another one
+        see("真人验证")
+        shot("human-check")
+        tap("真人验证")
+        rule.waitUntil(10_000) { SignInModel.current?.step == SignInModel.Step.Page }
+        instrumentation.runOnMainSync { SignInModel.current!!.web.evaluateJavascript("document.querySelector('a[href=\"/signin/human\"]').click()", null) }
+        signIn(name = "twostep")
+        see("两步验证码")
+        field("两步验证码").performTextInput("123456")
+        rule.onAllNodesWithText("登录").onLast().performClick()
+        gone("两步验证码")
+        see("Members only")
+        see("Body of the topic")
+    }
+
+    @Test fun actions() {
+        launch(Route.Topic(7))
+        see("Body of the topic")
+        tap("写回复")  // Signed out, so this asks to sign in first
+        signIn()
+        gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+
+        tap("更多"); tap("加入收藏"); see("已加入收藏")
+        tap("更多"); see("取消收藏"); shot("topic-actions"); tap("感谢作者"); see("无法撤销"); shot("thank"); tap("取消")
+        assertFalse(get("/log").contains("/thank/"))
+        tap("更多"); tap("感谢作者"); tap("感谢"); see("感谢已发送")
+        tap("更多"); see("已感谢"); tap("关闭"); gone("已感谢")
+
+        tap("第 2 楼的操作"); see("屏蔽 bob"); shot("reply-actions"); tap("感谢"); see("无法撤销"); tap("感谢")
+        rule.waitUntil(10_000) { get("/log").contains("/thank/reply/12") }
+
+        tap("第 2 楼的操作"); tap("回复")
+        waitForKeyboard()
+        val editor = field("写回复")
+        assertTrue(rule.onNode(hasContentDescription("第 2 楼的操作")).getBoundsInRoot().bottom <= editor.getBoundsInRoot().top)
+        editor.performTextInput("too fast")
+        shot("composer")
+        tap("发送"); see("You are replying too fast")
+        editor.performTextReplacement("a & 50% + b")
+        tap("发送"); see("回复已发送"); see("a & 50% + b")
+        shot("replied")
+
+        val sent = get("/log").trim().lines()
+        assertEquals(1, sent.count { "/favorite/topic/7" in it })
+        assertEquals(1, sent.count { "/thank/topic/7" in it })
+        assertEquals(1, sent.count { "/thank/reply/12" in it })
+        assertTrue(sent.last(), "\"content\": \"@bob a & 50% + b\", \"parent\": \"12\"" in sent.last())
+    }
+
+    @Test fun formattingPreviewAndHidingTheKeyboard() {
+        launch(Route.Topic(7))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+        tap("写回复")
+        waitForKeyboard()
+        val editor = field("写回复")
+        editor.performTextInput("bold")
+        editor.performTextInputSelection(TextRange(0, 4))
+        tap("粗体")
+        rule.onNode(hasSetTextAction() and hasText("**bold**")).assertIsDisplayed()
+        editor.performTextInputSelection(TextRange(8))
+        editor.performTextInput("\n"); tap("无序列表"); editor.performTextInput("one"); editor.performTextInput("\n"); editor.performTextInput("two")
+        assertEquals("**bold**\n\n- one\n- two", text(editor))
+        shot("writing")
+        tap("预览"); see("继续编辑")
+        rule.waitUntilAtLeastOneExists(hasText("bold"), 10_000)
+        shot("preview")
+        tap("继续编辑")
+        // A tap on the topic only hides the keyboard, and what was written stays.
+        rule.onAllNodesWithText("ann").onFirst().performClick()
+        rule.waitUntil(10_000) { !isKeyboardVisible }
+        assertEquals("**bold**\n\n- one\n- two", text(editor))
+        assertEquals(1, app.path.size)
+        editor.performTextReplacement("")
+        editor.performClick()
+        waitForKeyboard()
+        tap("收起键盘")
+        rule.waitUntil(10_000) { !isKeyboardVisible }
+        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }  // Empty, so it is a round button again
+    }
+
+    /** The sheet that is closing must not take the keyboard away again. */
+    @Test fun answeringOpensTheKeyboard() {
+        launch(Route.Topic(7))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+        repeat(6) {
+            tap("第 ${it % 3 + 1} 楼的操作"); tap("回复")
+            waitForKeyboard()
+            Thread.sleep(700)
+            assertTrue("round $it", isKeyboardVisible)
+            tap("关闭")
+            rule.waitUntil(10_000) { !isKeyboardVisible }
+        }
+    }
+
+    @Test fun memberPageAndBlocking() {
+        launch(Route.Topic(7))
+        see("First reply")
+        rule.onAllNodes(hasContentDescription("ann 的主页")).onLast().performClick()
+        see("Hello there"); see("ann-hub"); shot("member")
+        tap("回复"); see("Written by ann")
+        tap("返回")
+        see("Buy my things")
+        tap("第 3 楼的操作"); tap("屏蔽 spammer")
+        gone("Buy my things")
+        if (!app.isWide) tap("返回")
+        see("Members only")
+        gone("Spam topic")
+    }
+
+    private val isKeyboardVisible: Boolean get() {
+        var isVisible = false
+        scenario!!.onActivity { isVisible = ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+        return isVisible
+    }
+    private fun waitForKeyboard() = rule.waitUntil(10_000) { isKeyboardVisible }
+
+    private companion object { const val HOST = "http://127.0.0.1:8378" }
+}
