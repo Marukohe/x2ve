@@ -165,7 +165,8 @@ class Handler(BaseHTTPRequestHandler):
             if "too long" in text: return self.send('<span class="gray">This is too long</span>')
             bold = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
             items = "".join(f"<li>{line[2:]}</li>" for line in bold.splitlines() if line.startswith("- "))
-            return self.send("<p>" + "<br>".join(l for l in bold.splitlines() if not l.startswith("- ")) + "</p>" + (f"<ul>{items}</ul>" if items else ""))
+            quote = "".join(f"<blockquote><p>{l[2:]}</p></blockquote>" for l in bold.splitlines() if l.startswith("> "))
+            return self.send(quote + "<p>" + "<br>".join(l for l in bold.splitlines() if not l.startswith(("- ", "> "))) + "</p>" + (f"<ul>{items}</ul>" if items else ""))
         if path == "/t/7":
             ok = self.used(form)
             wants_json = "json" in (self.headers.get("Accept") or "")

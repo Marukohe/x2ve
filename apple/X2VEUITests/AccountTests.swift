@@ -210,6 +210,18 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         shot("bar-preview")
         tap("继续编辑")
+        // A quote first, the tightest case under the round corners
+        let text = editor.value as? String ?? ""
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: text.count) + "> quoted\n")
+        editor.typeText("\n- one\n")
+        tap("预览")
+        see("quoted")
+        Thread.sleep(forTimeInterval: 1)
+        shot("bar-quote")
+        tap("继续编辑")
+        let quoted = editor.value as? String ?? ""
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: quoted.count) + "**big**\n\n- one\ntwo")
+        XCTAssertEqual(editor.value as? String, "**big**\n\n- one\n- two")
         tap("预览")
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         app.buttons["send-reply"].tap()

@@ -138,7 +138,7 @@ struct ReplyBar<Actions: View>: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
-                if state.isActive, state.parent != nil || !state.isFocused { target }
+                if showsTarget { target }
                 if let error = state.error {
                     Text(error).font(.app(13)).foregroundStyle(.red).padding(.horizontal, 18).padding(.top, 10)
                 }
@@ -151,6 +151,8 @@ struct ReplyBar<Actions: View>: View {
         }
         .padding(.horizontal, state.isActive ? 12 : 18).padding(.vertical, 8)
     }
+
+    private var showsTarget: Bool { state.isActive && (state.parent != nil || !state.isFocused) }
 
     private var writing: some View {
         let line = state.editor.lineHeight
@@ -178,7 +180,8 @@ struct ReplyBar<Actions: View>: View {
         if let blocks = state.preview {
             ScrollView {
                 RichContent(blocks: blocks, size: 16).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 18).padding(.vertical, 11)
+                    // Quotes and code reach the top of their block, so they need more room than plain text under the round corners.
+                    .padding(.horizontal, 18).padding(.top, showsTarget ? 11 : 20).padding(.bottom, 11)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize).accessibilityIdentifier("reply-preview")
