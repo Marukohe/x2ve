@@ -3,7 +3,7 @@
 Hand-written after the site's public scripts and other clients, not captured from a signed-in page.
 Received actions are written to a file. GET /reset starts over.
 """
-import json, sys
+import json, struct, sys, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -53,12 +53,26 @@ def notice(id, words, body=""):
     return (f'<div class="cell" id="n_{id}"><a href="/member/ann"><img class="avatar" src="/a.png"></a><span class="fade">'
             f'<a href="/member/ann"><strong>ann</strong></a> {words} <a href="/t/7#reply1">Mock topic</a></span><span class="snow">3 days ago</span>{payload}</div>')
 
-SIGNIN = '''<form method="post" action="/signin"><p><input name="u" placeholder="Username" autocorrect="off" autocapitalize="off"></p>
-<p><input name="p" placeholder="Password" type="text" autocorrect="off" autocapitalize="off"></p><p><input type="submit" value="Go"></p></form>'''
+def signin(problem=""):
+    """The real form: hashed field names, a captcha image, and a hidden, empty box for passkey errors."""
+    box = f'<div class="problem">Please fix this<ul><li>{problem}</li></ul></div>' if problem else ''
+    return box + '''<form method="post" action="/signin"><input type="hidden" name="next" value="/"><input type="text" name="aa1" autocapitalize="off">
+<input type="hidden" name="once" value="1"><input type="password" name="bb2"><img id="captcha-image" src="/_captcha" onclick="this.src='/_captcha?now='+Date.now()">
+<input type="text" name="cc3"><input type="submit" value="Sign In"></form><div id="problem" class="problem" style="display:none"></div>'''
+
+TWO_STEP = '<form method="post" action="/2fa"><input type="text" name="code"><input type="hidden" name="once" value="1"><input type="submit" value="Go"></form>'
+
+def png(width=280, height=80):
+    """Stripes that change with every request."""
+    S["images"] = S.get("images", 0) + 1
+    row = bytes(255 if (x // 20 + S["images"]) % 2 else 170 for x in range(width))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + row) * height)) + chunk(b"IEND", b""))
 
 class Handler(BaseHTTPRequestHandler):
     def send(self, body, status=200, headers=(), kind="text/html"):
-        data = body.encode()
+        data = body if isinstance(body, bytes) else body.encode()
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -81,10 +95,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
-        if path == "/reset": reset(); return self.send("ok")
+        if path == "/reset": reset(); S["check"] = "check" in query; return self.send("ok")
+        if path == "/_captcha": return self.send(png(), kind="image/png")
+        if path == "/signin/human": S["check"] = False; return self.redirect("/signin")
         if path == "/log": return self.send(open(LOG).read())
         if path == "/": return self.send(page(me, LIST))
-        if path == "/signin": return self.send(page(False, SIGNIN))
+        if path == "/signin":  # Stands in for Cloudflare: something only the page itself can offer
+            return self.send(page(False, '<a href="/signin/human">I am human</a>' if S["check"] else signin()))
+        if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path == "/t/7": return self.send(page(me, topic(7, me)))
         if not me: return self.redirect("/signin")
         if path == "/t/8": return self.send(page(me, topic(8, me)))
@@ -104,9 +122,14 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path); path = url.path
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         form = parse_qs(body, keep_blank_values=True)
+        cookie = [("Set-Cookie", f"A2=s{S['session']}; Path=/; HttpOnly; Max-Age=86400")]
         if path == "/signin":
-            if form["p"] != ["right"]: return self.send(page(False, '<div class="problem">Wrong</div>' + SIGNIN))
-            return self.redirect("/", [("Set-Cookie", f"A2=s{S['session']}; Path=/; HttpOnly; Max-Age=86400")])
+            if form["cc3"] != ["abcd"]: return self.send(page(False, signin("Wrong captcha")))
+            if form["bb2"] != ["right"]: return self.send(page(False, signin("Wrong password")))
+            if form["aa1"] == ["twostep"]: return self.redirect("/2fa")
+            return self.redirect("/", cookie)
+        if path == "/2fa":
+            return self.redirect("/", cookie) if form["code"] == ["123456"] else self.send(page(False, TWO_STEP))
         if not self.signed_in: return self.redirect("/signin")
         if path.startswith("/thank/"):
             ok = self.used(parse_qs(url.query))

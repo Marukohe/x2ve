@@ -42,21 +42,15 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 10), text, line: line)
     }
 
-    private func signIn(password: String = "right") {
-        let fields = app.webViews.textFields
-        XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 20))
-        for (index, text) in ["me", password].enumerated() {
-            let field = fields.element(boundBy: index)
-            // The page zooms while the first keyboard appears, and keys pressed meanwhile get lost.
-            for _ in 0..<3 where field.value as? String != text {
-                field.tap()
-                let typed = field.value as? String ?? ""
-                if typed != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count)) }
-                field.typeText(text)
-            }
-            XCTAssertEqual(field.value as? String, text)
+    private func signIn(name: String = "me", password: String = "right") {
+        let fields = [app.textFields["用户名"], app.secureTextFields["密码"], app.textFields["图中的验证码"]]
+        XCTAssertTrue(fields[0].waitForExistence(timeout: 20))
+        for (field, text) in zip(fields, [name, password, "abcd"]) {
+            field.tap()
+            // Secure fields clear themselves when edited again; the name stays after a failed attempt.
+            if field.value as? String != text { field.typeText(text) }
         }
-        app.webViews.buttons["Go"].tap()
+        app.buttons["submit-signin"].tap()
     }
 
     private func waitForSheetToClose() {
@@ -67,7 +61,7 @@ final class AccountTests: XCTestCase {
         launch("drawer")
         tap("登录")
         signIn(password: "wrong")
-        see("Wrong")
+        see("Wrong password")
         shot("signin")
         signIn()
         waitForSheetToClose()
@@ -94,6 +88,26 @@ final class AccountTests: XCTestCase {
         try await Task.sleep(for: .seconds(2))
         let log = try await get("/log")
         XCTAssertTrue(log.contains("/signout"), log)
+    }
+
+    func testHumanCheckAndTwoStep() async throws {
+        _ = try await get("/reset?check=1")
+        launch("drawer")
+        tap("登录")
+        let check = app.webViews.links["I am human"]
+        XCTAssertTrue(check.waitForExistence(timeout: 15))
+        see("这一步需要你在 V2EX 的页面上完成")
+        shot("check")
+        check.tap()
+        signIn(name: "twostep")
+        let code = app.textFields["两步验证码"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("123456")
+        shot("twostep")
+        app.buttons["submit-signin"].tap()
+        waitForSheetToClose()
+        XCTAssertTrue(app.buttons["账号"].waitForExistence(timeout: 10))
     }
 
     func testMembersOnlyTopic() {

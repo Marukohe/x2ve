@@ -554,6 +554,52 @@
         }
       }
     },
+    "Code in the image": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code in the image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图中的验证码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖中的驗證碼"
+          }
+        }
+      }
+    },
+    "Connecting to V2EX": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to V2EX"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 V2EX"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在連線 V2EX"
+          }
+        }
+      }
+    },
     "Conversation": {
       "extractionState": "manual",
       "localizations": {
@@ -780,6 +826,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 樓"
+          }
+        }
+      }
+    },
+    "Forgot password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forgot password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘記密碼"
           }
         }
       }
@@ -1060,6 +1129,29 @@
         }
       }
     },
+    "New image": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New image"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换一张验证码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "換一張驗證碼"
+          }
+        }
+      }
+    },
     "No matching node": {
       "extractionState": "manual",
       "localizations": {
@@ -1309,6 +1401,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "打開側邊欄"
+          }
+        }
+      }
+    },
+    "Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密碼"
           }
         }
       }
@@ -2176,25 +2291,25 @@
         }
       }
     },
-    "This is V2EX's own page. x2ve does not read or save your password. Google sign-in does not work inside apps.": {
+    "This is V2EX's own page. Google sign-in does not work inside apps.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is V2EX's own page. x2ve does not read or save your password. Google sign-in does not work inside apps."
+            "value": "This is V2EX's own page. Google sign-in does not work inside apps."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这是 V2EX 自己的登录页，x2ve 不会读取或保存你的密码。Google 登录在 app 内无法使用。"
+            "value": "这是 V2EX 自己的登录页。Google 登录在 app 内无法使用。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這是 V2EX 自己的登入頁，x2ve 不會讀取或儲存你的密碼。Google 登入在 app 內無法使用。"
+            "value": "這是 V2EX 自己的登入頁。Google 登入在 app 內無法使用。"
           }
         }
       }
@@ -2222,6 +2337,29 @@
         }
       }
     },
+    "Two-step code": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-step code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两步验证码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩步驟驗證碼"
+          }
+        }
+      }
+    },
     "Unblock": {
       "extractionState": "manual",
       "localizations": {
@@ -2241,6 +2379,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "解除封鎖"
+          }
+        }
+      }
+    },
+    "Use the web page": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the web page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用网页登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用網頁登入"
+          }
+        }
+      }
+    },
+    "Username": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用者名稱"
           }
         }
       }
@@ -2287,6 +2471,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "V2EX 暫時出錯了（%lld）"
+          }
+        }
+      }
+    },
+    "V2EX needs you to finish this step on its page. The form comes back afterwards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2EX needs you to finish this step on its page. The form comes back afterwards."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一步需要你在 V2EX 的页面上完成，之后会回到登录表单。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這一步需要你在 V2EX 的頁面上完成，之後會回到登入表單。"
           }
         }
       }
@@ -2425,6 +2632,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "特大"
+          }
+        }
+      }
+    },
+    "Your password is sent only to V2EX. x2ve does not save it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your password is sent only to V2EX. x2ve does not save it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码只会发给 V2EX，x2ve 不会保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密碼只會傳給 V2EX，x2ve 不會儲存。"
           }
         }
       }

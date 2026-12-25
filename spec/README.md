@@ -47,7 +47,9 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 
 ## Account
 
-- Sign in on V2EX's own page in a web view with a throwaway store. When the page leaves `/signin`, `/2fa` and `/forgot`, copy its cookies to the app. Never read the form.
+- Sign in with a native form in front of V2EX's own page, which runs in a web view with a throwaway store. Show the page's captcha image, put the user's input into the page's form and submit that. Show the page itself whenever it holds no known form (human check) or the user prefers it.
+- Send the password only to V2EX, and never store or log it.
+- When the page leaves `/signin`, `/2fa` and `/forgot`, copy its cookies to the app.
 - Cloudflare may show a human check before the sign-in page. Leave it to the user. If any other request gets one (`cf-mitigated: challenge`), say so; never try to get around it.
 - A page is signed in if it contains `/signout`. The session may belong to `www` or `edge.v2ex.com`; try both and keep the one that works.
 - Actions take a one-time token. Get it from `/poll_once` or from the page right before acting:
