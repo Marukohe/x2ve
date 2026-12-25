@@ -134,7 +134,7 @@ struct MemberView: View {
                     }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 24).readableWidth()
         }
         .background(Color.canvas)
         .refreshable { await Task { await store.refresh(replies: tab == .replies) }.value }
@@ -148,7 +148,7 @@ struct MemberView: View {
             }
         }
         .sheet(isPresented: $showsActions) {
-            MemberActions(name: store.name).sheetStyle().presentationDetents([.height(ActionList.height(account.isMe(store.name) ? 2 : 3))])
+            MemberActions(name: store.name).sheetStyle().sheetHeight(ActionList.height(account.isMe(store.name) ? 2 : 3))
         }
     }
 
@@ -228,7 +228,7 @@ struct MemberView: View {
     @ViewBuilder
     private var topics: some View {
         ForEach(store.topics.topics) { topic in
-            NavigationLink(value: Route.topic(topic.id)) {
+            RouteLink(route: .topic(topic.id)) {
                 TopicRow(topic: topic, showsNode: true, isRead: app.isRead(topic.id), showsAuthor: false, stamp: store.topics.stamp).equatable()
             }
             .buttonStyle(RowButtonStyle())
@@ -249,7 +249,7 @@ struct MemberView: View {
     @ViewBuilder
     private var replies: some View {
         ForEach(Array(store.replies.enumerated()), id: \.offset) { _, reply in
-            NavigationLink(value: Route.topic(reply.topicID)) { MemberReplyRow(reply: reply) }.buttonStyle(RowButtonStyle())
+            RouteLink(route: .topic(reply.topicID)) { MemberReplyRow(reply: reply) }.buttonStyle(RowButtonStyle())
             line
         }
         if store.replies.isEmpty {

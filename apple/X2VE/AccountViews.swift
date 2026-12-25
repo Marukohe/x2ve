@@ -125,7 +125,7 @@ struct NotificationsView: View {
                 }
                 ForEach(store.items.filter { !account.isBlocked($0.author) }) { item in
                     if let topic = item.topicID {
-                        NavigationLink(value: Route.topic(topic)) { row(item) }.buttonStyle(RowButtonStyle())
+                        RouteLink(route: .topic(topic)) { row(item) }.buttonStyle(RowButtonStyle())
                             .memberTarget(item.author, avatar: item.avatar)
                     } else { row(item) }
                     Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
@@ -134,7 +134,7 @@ struct NotificationsView: View {
                     ProgressView().padding(.vertical, 24).task(id: store.items.count) { await store.loadMore() }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 24).readableWidth()
         }
         .background(Color.canvas)
         .refreshable { await Task { await store.refresh() }.value }

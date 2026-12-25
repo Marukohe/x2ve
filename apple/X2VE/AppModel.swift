@@ -7,6 +7,13 @@ enum Route: Hashable {
     case favorites
     case notifications
     case member(String)
+
+    var isList: Bool {
+        switch self {
+        case .node, .favorites, .notifications: true
+        case .topic, .member: false
+        }
+    }
 }
 
 enum Appearance: String, CaseIterable {
@@ -49,6 +56,12 @@ final class AppModel {
     var feed: Feed { didSet { save(feed, "feed") } }
     var pinned: [NodeRef] { didSet { save(pinned, "pinned") } }
     var path: [Route] = []
+    /// What the list column shows instead of the feed. Only used in wide windows.
+    var list: Route?
+    /// Counts choices in the sidebar, including choosing the same feed again.
+    private(set) var selections = 0
+    /// Counts requests to load again from the menu or keyboard.
+    var refreshes = 0
     var drawerOpen = false
     var showsNodes = false
     var showsSettings = false
@@ -68,9 +81,23 @@ final class AppModel {
 
     func select(_ feed: Feed) {
         Haptics.selection()
-        path = []
+        if !Layout.shared.isWide { path = [] }  // Beside a list, the open page can stay
+        list = nil
         self.feed = feed
         drawerOpen = false
+        selections += 1
+    }
+
+    /// Opens a page from outside the current one, such as a sheet.
+    func show(_ route: Route) {
+        drawerOpen = false
+        if Layout.shared.isWide, route.isList { list = route; selections += 1 } else { path = [route] }
+    }
+
+    /// Moves lists between the stack and their own column, so resizing the window keeps the user's place.
+    func layoutChanged(isWide: Bool) {
+        if isWide, let first = path.first, first.isList { list = first; path.removeFirst() }
+        else if !isWide, let list { path.insert(list, at: 0); self.list = nil }
     }
 
     func isPinned(_ node: NodeRef) -> Bool { pinned.contains { $0.name == node.name } }

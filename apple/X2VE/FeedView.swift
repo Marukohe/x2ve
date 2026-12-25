@@ -90,11 +90,12 @@ struct FeedView: View {
                         .task(id: store.topics.count) { await store.loadMore(feed) }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 24).readableWidth()
         }
         .background(Color.canvas)
         .refreshable { await Task { await store.refresh(feed) }.value }
         .task { await store.open(feed) }
+        .onChange(of: app.refreshes) { Task { await store.refresh(feed) } }
         .onChange(of: account.account?.username) { Task { await store.refresh(feed) } }
         .navigationTitle(feed.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -125,12 +126,16 @@ private struct FeedRow: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool { a.topic == b.topic && a.showsNode == b.showsNode && a.stamp == b.stamp }
 
+    /// Marks the topic shown beside the list.
+    private var isOpen: Bool { Layout.shared.isWide && app.path.first == .topic(topic.id) }
+
     var body: some View {
         VStack(spacing: 0) {
-            NavigationLink(value: Route.topic(topic.id)) {
-                TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id), stamp: stamp).equatable()
+            RouteLink(route: .topic(topic.id)) {
+                TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id) && !isOpen, stamp: stamp).equatable()
             }
             .buttonStyle(RowButtonStyle())
+            .background { if isOpen { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.selected).padding(.horizontal, 8) } }
             .memberTarget(topic.author, avatar: topic.avatar)
             Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
         }
@@ -139,7 +144,7 @@ private struct FeedRow: View, Equatable {
 
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(configuration.isPressed ? Color.subtle : .clear)
+        configuration.label.background(configuration.isPressed ? Color.subtle : .clear).hoverEffect(.highlight)
     }
 }
 

@@ -89,6 +89,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 ## Interface
 
 - Grey-white background, one accent color, no heavy shadows; layers are separated by brightness. Colors are in `tokens.json`.
+- Wide windows show three columns: sidebar, list and detail. With less room the sidebar slides over the other two. The open topic is marked in the list, text is at most 740 points wide, and what would be a bottom sheet is a small card in the middle. A narrow window, such as in split view, gets the phone layout.
 - The sidebar is a single-line list. The first screen shows only what is needed; the rest goes into bottom sheets.
 - No system dropdown menus. Sheets have a round close button at the top left and a centered title.
 - Icons use one consistent thin-line style. Do not mix languages within one interface.

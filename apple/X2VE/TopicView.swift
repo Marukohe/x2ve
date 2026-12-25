@@ -89,6 +89,9 @@ final class TopicStore {
         }
     }
 
+    /// For the menu: does nothing deep in a long topic, where starting over would lose the place.
+    func reload() async { if page == 1 { await refresh() } }
+
     func loadMore() async {
         guard hasMore, !isLoadingMore else { return }
         isLoadingMore = true
@@ -143,7 +146,7 @@ final class TopicStore {
     private func arranged(with detail: TopicDetail? = nil) async -> Arrangement {
         version += 1
         let version = version, pages = pages, blocked = Set(AccountModel.shared.blocked)
-        let scale = SelectableText.scale, width = UIScreen.main.bounds.width - 40
+        let scale = SelectableText.scale, width = Layout.shared.textWidth
         return await Task.detached(priority: .userInitiated) {
             let visible = pages.map { $0.filter { !blocked.contains($0.author.lowercased()) } }
             let replies = visible.flatMap { $0 }
@@ -246,6 +249,7 @@ struct TopicView: View {
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
             .background { TapToHideKeyboard(state: reply) }
+            .readableWidth()
         }
         .background(Color.canvas)
         .scrollDismissesKeyboard(.interactively)
@@ -270,12 +274,14 @@ struct TopicView: View {
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
         .onChange(of: account.blocked) { Task { await store.arrange() } }
         .onChange(of: app.path) { reply.pause() }
+        .onChange(of: app.refreshes) { Task { await store.reload() } }
+        .onGeometryChange(for: CGFloat.self) { min($0.size.width, Layout.readable) - 40 } action: { if !isSample { Layout.shared.textWidth = $0 } }
         .sheet(isPresented: $showsActions) {
             TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "",
                          access: store.topic?.access, onlyOP: $onlyOP, choose: thankOrFavorite) {
                 run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }
             }
-            .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(TopicActions.count(author: store.topic?.author ?? "")))])
+            .environment(app).sheetStyle().sheetHeight(ActionList.height(TopicActions.count(author: store.topic?.author ?? "")))
         }
         .sheet(item: $selected) { target in
             ReplyActions(reply: target, hasThread: store.conversation.thread(of: target).count > 1) { action in
@@ -287,7 +293,7 @@ struct TopicView: View {
                 case .block: block(target.author)
                 }
             }
-            .sheetStyle().presentationDetents([.height(ActionList.height(4))])
+            .sheetStyle().sheetHeight(ActionList.height(4))
         }
         .alert(tr("Send thanks?"), isPresented: Binding { thanking != nil } set: { if !$0 { thanking = nil } }, presenting: thanking) { target in
             Button(tr("Cancel"), role: .cancel) {}
@@ -379,7 +385,7 @@ struct TopicView: View {
                 Text(topic.date?.ago ?? "").font(.app(13)).foregroundStyle(Color.soft)
                 Spacer(minLength: 0)
                 if let node = topic.node {
-                    NavigationLink(value: Route.node(node)) {
+                    RouteLink(route: .node(node)) {
                         Text(node.title).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
                             .padding(.horizontal, 11).padding(.vertical, 6)
                             .background(Color.subtle, in: Capsule())

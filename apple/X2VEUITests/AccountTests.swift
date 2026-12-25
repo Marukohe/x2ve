@@ -268,19 +268,23 @@ final class AccountTests: XCTestCase {
         }
         write("1-open")
         leave()
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["BackButton"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
         shot("kb-2-back")
         XCTAssertFalse(keyboard.exists)
         write("3-again")
         editor.typeText("draft")
         leave()
-        try TouchPath.drag([CGPoint(x: 2, y: 400), CGPoint(x: 330, y: 400)])
+        // On a wide window the edge belongs to the sidebar, so the swipes are for phones.
+        let isWide = app.windows.firstMatch.frame.width > 600
+        if isWide { app.buttons["BackButton"].firstMatch.tap() }
+        else { try TouchPath.drag([CGPoint(x: 2, y: 400), CGPoint(x: 330, y: 400)]) }
         Thread.sleep(forTimeInterval: 1.5)
         shot("kb-4-swipe")
         XCTAssertFalse(keyboard.exists)
         XCTAssertEqual(editor.value as? String, "draft")
         write("5-draft")
+        if isWide { return }
         // A back swipe that is cancelled, and a drag that pushes the keyboard down and up again
         try TouchPath.drag([CGPoint(x: 2, y: 300), CGPoint(x: 250, y: 300), CGPoint(x: 20, y: 300)], step: 0.8)
         Thread.sleep(forTimeInterval: 1)

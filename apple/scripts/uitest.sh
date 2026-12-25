@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs the UI tests on the Mac and exports screenshots. Usage: [ONLY=TestClass] uitest.sh light|dark
+# Runs the UI tests on the Mac and exports screenshots. Usage: [ONLY=TestClass] [DEVICE=simulator MODEL=type] uitest.sh light|dark
 # Runs as parallel testing so Xcode clones a separate simulator and leaves this one alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOOK="$1"
-DEVICE=x2ve-test
+DEVICE="${DEVICE:-x2ve-test}"
 mkdir -p build
-xcrun simctl list devices | grep -q "$DEVICE (" || xcrun simctl create "$DEVICE" "iPhone 17" >/dev/null
+xcrun simctl list devices | grep -q "$DEVICE (" || xcrun simctl create "$DEVICE" "${MODEL:-iPhone 17}" >/dev/null
 rm -rf build/ui.xcresult "build/ui-$LOOK"
 python3 scripts/mock-v2ex.py build/v2ex.jsonl >/dev/null 2>&1 & MOCK=$!
 trap 'kill $MOCK' EXIT

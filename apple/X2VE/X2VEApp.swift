@@ -11,20 +11,41 @@ struct X2VEApp: App {
                 .background(WindowAppearance(style: Settings.shared.appearance.style))
                 .tint(.brand)
         }
+        .commands { menus }
+    }
+
+    @CommandsBuilder
+    private var menus: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button(tr("Settings")) { app.showsSettings = true }.keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button(tr("Find a node")) { app.showsNodes = true }.keyboardShortcut("f")
+            Button(tr("Refresh")) { app.refreshes += 1 }.keyboardShortcut("r")
+        }
     }
 }
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var isWide: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom != .phone }
 
     var body: some View {
         @Bindable var app = app
-        Drawer(isOpen: $app.drawerOpen, panEnabled: app.path.isEmpty) {
-            Sidebar().environment(app).tint(.brand)
-        } content: {
-            MainStack().environment(app).tint(.brand)
+        Group {
+            if isWide {
+                SplitRoot()
+            } else {
+                Drawer(isOpen: $app.drawerOpen, panEnabled: app.path.isEmpty) {
+                    Sidebar().environment(app).tint(.brand)
+                } content: {
+                    MainStack().environment(app).tint(.brand)
+                }
+                .ignoresSafeArea()
+            }
         }
-        .ignoresSafeArea()
+        .onChange(of: isWide, initial: true) { Layout.shared.isWide = isWide; app.layoutChanged(isWide: isWide) }
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
         .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
         .onChange(of: app.drawerOpen) { _, open in
@@ -40,7 +61,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
         .sheet(isPresented: $app.showsAccount) {
-            AccountSheet { app.drawerOpen = false; app.path = [$0] }.sheetStyle().presentationDetents([.height(400)])
+            AccountSheet { app.show($0) }.sheetStyle().sheetHeight(400)
         }
         #if DEBUG
         .task { if Perf.name != nil { await Perf(app: app).run() } else { openDebugRoute() } }
@@ -81,16 +102,8 @@ private struct MainStack: View {
                         .accessibilityLabel(tr("Open sidebar"))
                     }
                 }
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .topic(let id): TopicView(id: id)
-                    case .node(let node): FeedView(feed: .node(node))
-                    case .favorites: FeedView(feed: .favorites)
-                    case .notifications: NotificationsView()
-                    case .member(let name): MemberView(name: name)
-                    }
-                }
+                .navigationDestination(for: Route.self) { RouteView(route: $0) }
         }
-        .contentLinks { app.path.append($0) }
+        .routes { app.path.append($0) }
     }
 }

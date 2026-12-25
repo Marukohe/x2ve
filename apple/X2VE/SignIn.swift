@@ -313,7 +313,7 @@ struct SignInSheet: View {
                 }
             }
         }
-        .presentationDetents([model.step == .page ? .large : .height(ceil(headerHeight + formHeight) + 1)])
+        .modifier(SignInSize(height: model.step == .page ? nil : ceil(headerHeight + formHeight) + 1))
         .onDisappear { SignInModel.discard(model) }
         .onChange(of: model.isDone) { Haptics.light(); dismiss() }
         .onChange(of: model.needsPage, initial: true) { _, needed in
@@ -442,4 +442,17 @@ private struct PageView: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// Fits the form, and gives the site's own page all the room there is.
+private struct SignInSize: ViewModifier {
+    let height: CGFloat?
+
+    func body(content: Content) -> some View {
+        if Layout.shared.isWide, #available(iOS 18, *) {
+            content.frame(width: height == nil ? 560 : 420, height: height ?? 640).presentationSizing(.fitted)
+        } else {
+            content.presentationDetents([height.map { .height($0) } ?? .large])
+        }
+    }
 }

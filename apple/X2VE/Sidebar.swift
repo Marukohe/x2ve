@@ -6,12 +6,15 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("x2ve").font(.app(24, .semibold)).foregroundStyle(Color.ink)
-                Spacer()
-                RoundButton(icon: "magnifyingglass", label: tr("Find a node")) { app.showsNodes = true }
+            // In its own column the name and the button are in the title bar.
+            if !Layout.shared.isWide {
+                HStack {
+                    Text("x2ve").font(.app(24, .semibold)).foregroundStyle(Color.ink)
+                    Spacer()
+                    RoundButton(icon: "magnifyingglass", label: tr("Find a node")) { app.showsNodes = true }
+                }
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

@@ -188,7 +188,7 @@ struct ReplyBar: View {
     let signIn: (() -> Void)?
     @State private var previewHeight: CGFloat = 60
     /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
-    @State private var width = UIScreen.main.bounds.width - 24
+    @State private var width = Layout.shared.textWidth + 16
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -209,6 +209,7 @@ struct ReplyBar: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, 12).padding(.trailing, state.isActive ? 0 : 6).padding(.vertical, 8)
+        .readableWidth()
     }
 
     private var button: some View {
@@ -304,6 +305,7 @@ struct ReplyBar: View {
                 .frame(width: 46, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled(state.isEmpty || state.isSending)
+            .keyboardShortcut(.return, modifiers: .command)
             .accessibilityLabel(tr("Send")).accessibilityIdentifier("send-reply")
         }
         .padding(.trailing, 2)
