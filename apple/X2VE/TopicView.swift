@@ -627,7 +627,6 @@ private struct TopicActions: View {
     let report: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     private let account = AccountModel.shared
     private var url: URL { URL(string: "https://www.v2ex.com/t/\(id)")! }
 
@@ -652,7 +651,11 @@ private struct TopicActions: View {
                 ActionItem(icon: "person", title: onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() },
                 ActionItem(icon: "square.and.arrow.up", title: tr("Share")) { share() },
                 ActionItem(icon: "link", title: tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() },
-                ActionItem(icon: "safari", title: tr("Open in browser")) { openURL(url); dismiss() }
+                ActionItem(icon: "safari", title: tr("Open in browser")) {
+                    // openURL would open V2EX links inside the app.
+                    UIApplication.shared.open(url)
+                    dismiss()
+                }
             ] + (!Self.isOther(author) ? [] : [
                 ActionItem(icon: "flag", title: tr("Report topic")) {
                     dismiss()

@@ -360,6 +360,17 @@ final class AccountTests: XCTestCase {
         see("第 42 号会员")
     }
 
+    /// V2EX links open inside the app, but this one must leave it.
+    func testOpenInBrowser() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        launch("t/7")
+        see("Body of the topic")
+        tap("更多")
+        tap("在浏览器中打开")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
+        safari.terminate()
+    }
+
     /// The heading is there before the page has loaded.
     func testSlowTopic() async throws {
         launch()
