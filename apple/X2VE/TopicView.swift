@@ -263,7 +263,7 @@ struct TopicView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if store.topic != nil {
-                ReplyBar(state: reply, signIn: account.account == nil ? { app.showsSignIn = true } : nil) { topicActions }
+                ReplyBar(state: reply, signIn: account.account == nil ? { app.showsSignIn = true } : nil)
                     .overlay(alignment: .top) { noticeLabel }
             }
         }
@@ -271,10 +271,11 @@ struct TopicView: View {
         .onChange(of: account.blocked) { Task { await store.arrange() } }
         .onChange(of: app.path) { reply.pause() }
         .sheet(isPresented: $showsActions) {
-            TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "", onlyOP: $onlyOP) {
+            TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "",
+                         access: store.topic?.access, onlyOP: $onlyOP, choose: thankOrFavorite) {
                 run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }
             }
-            .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(6))])
+            .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(TopicActions.count(author: store.topic?.author ?? "")))])
         }
         .sheet(item: $selected) { target in
             ReplyActions(reply: target, hasThread: store.conversation.thread(of: target).count > 1) { action in
@@ -308,21 +309,15 @@ struct TopicView: View {
         }
     }
 
-    @ViewBuilder
-    private var topicActions: some View {
-        let access = store.topic?.access
-        if !account.isMe(store.topic?.author ?? "") {
-                RoundButton(icon: access?.thanked == true ? "heart.fill" : "heart",
-                            label: access?.thanked == true ? tr("Already thanked") : tr("Thank the author"),
-                            tint: access?.thanked == true ? .brand : .ink) { signedIn { thanking = .topic } }
-                    .disabled(access?.thanked == true || busy)
+    private func thankOrFavorite(_ action: TopicActions.Action) {
+        signedIn {
+            switch action {
+            case .thank: thanking = .topic
+            case .favorite:
+                let added = store.topic?.access?.favorited != true
+                run(added ? tr("Added to favorites") : tr("Removed from favorites")) { try await store.toggleFavorite() }
             }
-            RoundButton(icon: access?.favorited == true ? "bookmark.fill" : "bookmark",
-                        label: access?.favorited == true ? tr("Remove from favorites") : tr("Add to favorites"),
-                        tint: access?.favorited == true ? .brand : .ink) {
-                signedIn { run(nil) { try await store.toggleFavorite() } }
-            }
-            .disabled(busy)
+        }
     }
 
     @ViewBuilder
@@ -622,10 +617,13 @@ private struct ConversationSheet: View {
 }
 
 private struct TopicActions: View {
+    enum Action { case thank, favorite }
     let id: Int
     let title: String
     let author: String
+    let access: TopicAccess?
     @Binding var onlyOP: Bool
+    let choose: (Action) -> Void
     let report: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -633,15 +631,29 @@ private struct TopicActions: View {
     private let account = AccountModel.shared
     private var url: URL { URL(string: "https://www.v2ex.com/t/\(id)")! }
 
+    /// Thanking, reporting and blocking are for other people's topics.
+    private static func isOther(_ author: String) -> Bool { !author.isEmpty && !AccountModel.shared.isMe(author) }
+    static func count(author: String) -> Int { isOther(author) ? 8 : 5 }
+
     var body: some View {
+        let isFavorite = access?.favorited == true, isThanked = access?.thanked == true
         VStack(spacing: 0) {
             SheetHeader(title: tr("More"))
-            ActionList(items: [
+            ActionList(items: (Self.isOther(author) ? [
+                ActionItem(icon: isThanked ? "heart.fill" : "heart", title: isThanked ? tr("Already thanked") : tr("Thank the author")) {
+                    dismiss()
+                    if !isThanked { choose(.thank) }
+                }
+            ] : []) + [
+                ActionItem(icon: isFavorite ? "bookmark.fill" : "bookmark", title: isFavorite ? tr("Remove from favorites") : tr("Add to favorites")) {
+                    dismiss()
+                    choose(.favorite)
+                },
                 ActionItem(icon: "person", title: onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() },
                 ActionItem(icon: "square.and.arrow.up", title: tr("Share")) { share() },
                 ActionItem(icon: "link", title: tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() },
                 ActionItem(icon: "safari", title: tr("Open in browser")) { openURL(url); dismiss() }
-            ] + (account.isMe(author) || author.isEmpty ? [] : [
+            ] + (!Self.isOther(author) ? [] : [
                 ActionItem(icon: "flag", title: tr("Report topic")) {
                     dismiss()
                     if account.account == nil { app.showsSignIn = true } else { report() }

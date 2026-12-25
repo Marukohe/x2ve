@@ -132,19 +132,29 @@ final class AccountTests: XCTestCase {
         signIn()
         waitForSheetToClose()
 
+        shot("reading")
+        tap("更多")
+        shot("topic-more")
         tap("加入收藏")
-        XCTAssertTrue(app.buttons["取消收藏"].firstMatch.waitForExistence(timeout: 10))
+        see("已加入收藏")
 
+        tap("更多")
+        XCTAssertTrue(app.buttons["取消收藏"].firstMatch.waitForExistence(timeout: 10))
         tap("感谢作者")
         see("无法撤销")
         shot("thank")
         app.alerts.buttons["取消"].tap()
         var log = try await get("/log")
         XCTAssertFalse(log.contains("/thank/"), log)
+        tap("更多")
         tap("感谢作者")
+        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
         app.alerts.buttons["感谢"].tap()
+        see("感谢已发送")
+        tap("更多")
         XCTAssertTrue(app.buttons["已感谢"].firstMatch.waitForExistence(timeout: 10))
         shot("topic-actions")
+        app.buttons["关闭"].firstMatch.tap()
 
         tap("第 2 楼的操作")
         see("屏蔽 bob")
@@ -190,7 +200,7 @@ final class AccountTests: XCTestCase {
         signIn()
         waitForSheetToClose()
         let editor = app.textViews["reply-text"]
-        editor.tap()
+        tap("写回复")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         shot("bar-empty")
         tap("粗体")
@@ -226,7 +236,7 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 5))
         app.buttons["send-reply"].tap()
         see("回复已发送")
-        XCTAssertTrue(app.buttons["加入收藏"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 5))
         let log = try await get("/log")
         XCTAssertTrue(log.contains(#""content": "**big**\r\n\r\n- one\r\n- two", "parent": """#), log)
     }
@@ -239,7 +249,8 @@ final class AccountTests: XCTestCase {
         waitForSheetToClose()
         let editor = app.textViews["reply-text"], keyboard = app.keyboards.firstMatch, send = app.buttons["send-reply"]
         func write(_ name: String, line: UInt = #line) {
-            editor.tap()
+            // A round button while reading, a field once there is a draft
+            if app.buttons["写回复"].exists { tap("写回复") } else { editor.tap() }
             XCTAssertTrue(keyboard.waitForExistence(timeout: 5), name, line: line)
             Thread.sleep(forTimeInterval: 1.5)
             shot("kb-" + name)
@@ -286,11 +297,11 @@ final class AccountTests: XCTestCase {
             app.launchEnvironment["X2VE_LOSE_FOCUS"] = delay
             launch("t/7")
             see("Body of the topic")
-            if app.buttons["写回复"].exists {
-                tap("写回复")
+            tap("写回复")
+            if app.textFields["用户名"].waitForExistence(timeout: 4) {
                 signIn()
                 waitForSheetToClose()
-            }
+            } else { tap("收起键盘") }
             tap("第 2 楼的操作")
             app.buttons["回复"].firstMatch.tap()
             Thread.sleep(forTimeInterval: 2)
@@ -313,7 +324,8 @@ final class AccountTests: XCTestCase {
         waitForSheetToClose()
         let editor = app.textViews["reply-text"], keyboard = app.keyboards.firstMatch
         func open(line: UInt = #line) {
-            editor.tap()
+            // A round button while reading, a field once there is a draft
+            if app.buttons["写回复"].exists { tap("写回复") } else { editor.tap() }
             XCTAssertTrue(keyboard.waitForExistence(timeout: 5), line: line)
             Thread.sleep(forTimeInterval: 1)
         }
@@ -328,7 +340,7 @@ final class AccountTests: XCTestCase {
         shot("hide-0-open")
         app.staticTexts["Mock topic"].firstMatch.tap()
         gone("1-title")
-        XCTAssertTrue(app.buttons["加入收藏"].firstMatch.isHittable)  // The empty bar closed
+        XCTAssertTrue(app.buttons["写回复"].firstMatch.isHittable)  // The empty bar closed
         open()
         app.textViews.matching(NSPredicate(format: "value CONTAINS 'Body of the topic'")).firstMatch.tap()
         gone("2-text")

@@ -40,10 +40,10 @@ final class Perf {
         await measure("topic close") { app.path.removeLast(); await wait(1.5) }
         await measure("topic reopen") { app.path.append(.topic(100)); await wait(3) }
         await measure("reply keyboard") {
-            find(ReplyEditor.self)?.becomeFirstResponder()
+            replyEditor?.becomeFirstResponder()
             await wait(1.5)
         }
-        find(ReplyEditor.self)?.resignFirstResponder()
+        replyEditor?.resignFirstResponder()
         await wait(1)
         app.path = []
         await wait(1.5)
@@ -105,6 +105,17 @@ final class Perf {
         let done: () -> Void
         init(done: @escaping () -> Void) { self.done = done }
         @objc func tick(_ link: CADisplayLink) { link.invalidate(); done() }
+    }
+
+    /// Invisible while reading, so `find` would skip it.
+    private var replyEditor: ReplyEditor? {
+        func search(_ view: UIView) -> ReplyEditor? {
+            if let editor = view as? ReplyEditor { return editor }
+            for child in view.subviews.reversed() { if let editor = search(child) { return editor } }
+            return nil
+        }
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .first { $0.windowLevel == .normal }.flatMap(search)
     }
 
     /// The frontmost match: the last one in the last presented screen.

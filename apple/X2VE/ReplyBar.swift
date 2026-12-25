@@ -181,29 +181,44 @@ final class ReplyState {
 final class ReplyDrafts { var texts: [String: String] = [:] }
 
 /// Always the same text view, so tapping it brings up the keyboard at once instead of building a new editor first.
-/// It sits on the keyboard and grows with the text, so the topic stays readable while writing.
-struct ReplyBar<Actions: View>: View {
+/// While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text.
+struct ReplyBar: View {
     let state: ReplyState
     /// Set while signed out: asks to sign in instead of writing.
     let signIn: (() -> Void)?
-    @ViewBuilder let actions: Actions
     @State private var previewHeight: CGFloat = 60
+    /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
+    @State private var width = UIScreen.main.bounds.width - 24
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                if showsTarget { target }
-                if let error = state.error {
-                    Text(error).font(.app(13)).foregroundStyle(.red).padding(.horizontal, 18).padding(.top, 10)
-                }
-                writing
-                if state.isActive { tools }
+        VStack(alignment: .leading, spacing: 0) {
+            if showsTarget { target }
+            if let error = state.error {
+                Text(error).font(.app(13)).foregroundStyle(.red).padding(.horizontal, 18).padding(.top, 10)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .glassBar(isWriting: state.isActive)
-            if !state.isActive { actions.transition(.opacity) }
+            writing
+            if state.isActive { tools }
         }
-        .padding(.horizontal, state.isActive ? 12 : 18).padding(.vertical, 8)
+        // Keeps its full width inside the button, so opening only uncovers it and the text is never laid out again.
+        .frame(width: width)
+        .opacity(state.isActive ? 1 : 0).allowsHitTesting(state.isActive).accessibilityHidden(!state.isActive)
+        .frame(width: state.isActive ? nil : 44, height: state.isActive ? nil : 44, alignment: .bottomTrailing)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay { if !state.isActive { button.transition(.opacity) } }
+        .glassBar(isWriting: state.isActive)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .padding(.horizontal, 12).padding(.trailing, state.isActive ? 0 : 6).padding(.vertical, 8)
+    }
+
+    private var button: some View {
+        Button { if let signIn { signIn() } else { state.focus() } } label: {
+            // The accent color says that an unsent reply is waiting.
+            Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium))
+                .foregroundStyle(state.isEmpty ? Color.ink : .brand).offset(y: -1)
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(tr("Write a reply"))
     }
 
     private var showsTarget: Bool { state.isActive && (state.parent != nil || !state.isFocused) }
@@ -211,19 +226,14 @@ struct ReplyBar<Actions: View>: View {
     private var writing: some View {
         let line = state.editor.lineHeight
         return ReplyEditorView(editor: state.editor)
-            .frame(height: state.isActive ? min(max(state.height, line), line * 6) + 22 : 44)
+            .frame(height: min(max(state.height, line), line * 6) + 22)
             .overlay(alignment: .topLeading) {
                 if state.isEmpty {
-                    Text(tr("Write a reply")).font(.app(state.isActive ? 17 : 15)).foregroundStyle(state.isActive ? Color.soft : .ink)
-                        .padding(.leading, 18).frame(height: state.isActive ? line + 22 : 44).allowsHitTesting(false).accessibilityHidden(true)
+                    Text(tr("Write a reply")).font(.app(17)).foregroundStyle(Color.soft)
+                        .padding(.leading, 18).frame(height: line + 22).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .opacity(state.isPreviewing ? 0 : 1)
-            .overlay {
-                if let signIn {
-                    Button(action: signIn) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(tr("Write a reply"))
-                }
-            }
             .frame(minHeight: state.isPreviewing ? min(previewHeight, 240) : nil, alignment: .top)
             .overlay { if state.isPreviewing { preview } }
             .clipped()
