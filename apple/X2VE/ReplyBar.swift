@@ -105,6 +105,12 @@ final class ReplyState {
         editor.resignFirstResponder()
     }
 
+    /// The user is done for now: an empty bar closes, and a draft stays in view.
+    func hideKeyboard() {
+        stopOpening()
+        editor.resignFirstResponder()
+    }
+
     /// Hides the keyboard before another screen covers this one, keeping the draft and the reply being answered.
     /// Otherwise UIKit brings the keyboard back on return without SwiftUI noticing, and it covers the bar.
     func pause() {
@@ -193,8 +199,8 @@ struct ReplyBar<Actions: View>: View {
                 writing
                 if state.isActive { tools }
             }
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.hairline, lineWidth: 0.75))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassBar(isWriting: state.isActive)
             if !state.isActive { actions.transition(.opacity) }
         }
         .padding(.horizontal, state.isActive ? 12 : 18).padding(.vertical, 8)
@@ -208,7 +214,7 @@ struct ReplyBar<Actions: View>: View {
             .frame(height: state.isActive ? min(max(state.height, line), line * 6) + 22 : 44)
             .overlay(alignment: .topLeading) {
                 if state.isEmpty {
-                    Text(tr("Write a reply")).font(.app(state.isActive ? 17 : 15)).foregroundStyle(Color.soft)
+                    Text(tr("Write a reply")).font(.app(state.isActive ? 17 : 15)).foregroundStyle(state.isActive ? Color.soft : .ink)
                         .padding(.leading, 18).frame(height: state.isActive ? line + 22 : 44).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -272,6 +278,10 @@ struct ReplyBar<Actions: View>: View {
             }
             .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .disabled(state.isPreviewing || state.isSending).opacity(state.isPreviewing ? 0.35 : 1)
+            if state.isFocused {
+                Button { state.hideKeyboard() } label: { icon("keyboard.chevron.compact.down", .ink) }
+                    .buttonStyle(.plain).accessibilityLabel(tr("Hide keyboard"))
+            }
             Button { state.togglePreview() } label: { icon(state.isPreviewing ? "pencil" : "eye", state.isPreviewing ? .brand : .ink) }
                 .buttonStyle(.plain).disabled(state.isEmpty || state.isSending).opacity(state.isEmpty ? 0.35 : 1)
                 .accessibilityLabel(state.isPreviewing ? tr("Keep writing") : tr("Preview"))
@@ -290,12 +300,52 @@ struct ReplyBar<Actions: View>: View {
     }
 
     private func tool(_ name: String, _ label: String, edit: @escaping (String, NSRange) -> TextEdit) -> some View {
-        Button { state.editor.apply(edit(state.editor.text, state.editor.selectedRange)) } label: { icon(name, .ink) }
+        Button { state.editor.apply(edit(state.editor.text, state.editor.selectedRange)) } label: { icon(name, .ink, width: 35) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 
-    private func icon(_ name: String, _ color: Color) -> some View {
-        Image(systemName: name).font(.system(size: 15)).foregroundStyle(color).frame(width: 38, height: 44).contentShape(Rectangle())
+    private func icon(_ name: String, _ color: Color, width: CGFloat = 38) -> some View {
+        Image(systemName: name).font(.system(size: 15)).foregroundStyle(color).frame(width: width, height: 44).contentShape(Rectangle())
+    }
+}
+
+/// Put behind the topic: while writing, a tap anywhere on the topic hides the keyboard and does nothing else.
+/// Reads the state only when touched, so opening the bar does not redraw the topic.
+struct TapToHideKeyboard: UIViewRepresentable {
+    let state: ReplyState
+
+    func makeUIView(context: Context) -> Probe { Probe(state) }
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView, UIGestureRecognizerDelegate {
+        private let state: ReplyState
+        private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+
+        init(_ state: ReplyState) {
+            self.state = state
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            tap.delegate = self
+        }
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            tap.view?.removeGestureRecognizer(tap)
+            guard window != nil else { return }
+            var view = superview
+            while let next = view, !(next is UIScrollView) { view = next.superview }
+            view?.addGestureRecognizer(tap)
+        }
+
+        @objc private func tapped() { state.hideKeyboard() }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { state.isFocused }
+        /// Links, avatars and buttons under the finger wait for this one; scrolling does not.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            !(other is UIPanGestureRecognizer)
+        }
     }
 }
 

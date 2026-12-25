@@ -89,6 +89,17 @@ extension View {
         }
     }
 
+    /// For the reply bar. While writing it is less clear, so the topic behind does not mix with the text. It reacts to touches only while it is a button; stretching under a text cursor would get in the way.
+    @ViewBuilder
+    func glassBar(isWriting: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        if #available(iOS 26, *) {
+            glassEffect(isWriting ? .regular.tint(Color.card.opacity(0.2)) : .regular.interactive(), in: shape)
+        } else {
+            background(.regularMaterial, in: shape).overlay(shape.strokeBorder(Color.hairline, lineWidth: 0.75))
+        }
+    }
+
     func cardSurface() -> some View {
         background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }

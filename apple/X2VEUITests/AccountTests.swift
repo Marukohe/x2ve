@@ -246,6 +246,12 @@ final class AccountTests: XCTestCase {
             XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 2, name, line: line)
         }
         func leave() {
+            // While writing, the first tap only hides the keyboard.
+            if keyboard.exists {
+                app.buttons["shadow_finch 的主页"].firstMatch.tap()
+                XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3))
+                Thread.sleep(forTimeInterval: 0.7)
+            }
             app.buttons["shadow_finch 的主页"].firstMatch.tap()
             see("第 42 号会员")
         }
@@ -297,6 +303,49 @@ final class AccountTests: XCTestCase {
             XCTAssertFalse(app.keyboards.firstMatch.exists, delay)
             _ = try await get("/reset")
         }
+    }
+
+    /// A tap beside the bar only puts the keyboard away, whatever is under the finger.
+    func testHideKeyboard() async throws {
+        launch("t/7")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        let editor = app.textViews["reply-text"], keyboard = app.keyboards.firstMatch
+        func open(line: UInt = #line) {
+            editor.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), line: line)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        func gone(_ name: String, line: UInt = #line) {
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), name, line: line)
+            Thread.sleep(forTimeInterval: 0.7)
+            shot("hide-" + name)
+            XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable, name, line: line)
+            XCTAssertFalse(app.sheets.firstMatch.exists || app.buttons["屏蔽 bob"].exists, name, line: line)
+        }
+        open()
+        shot("hide-0-open")
+        app.staticTexts["Mock topic"].firstMatch.tap()
+        gone("1-title")
+        XCTAssertTrue(app.buttons["加入收藏"].firstMatch.isHittable)  // The empty bar closed
+        open()
+        app.textViews.matching(NSPredicate(format: "value CONTAINS 'Body of the topic'")).firstMatch.tap()
+        gone("2-text")
+        open()
+        app.buttons["ann 的主页"].firstMatch.tap()
+        gone("3-avatar")
+        open()
+        app.buttons["第 1 楼的操作"].firstMatch.tap()
+        gone("4-button")
+        open()
+        editor.typeText("draft")
+        tap("收起键盘")
+        gone("5-draft")
+        XCTAssertEqual(editor.value as? String, "draft")
+        // With the keyboard away, everything reacts again.
+        app.buttons["ann 的主页"].firstMatch.tap()
+        see("第 42 号会员")
     }
 
     /// The heading is there before the page has loaded.

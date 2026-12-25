@@ -245,6 +245,7 @@ struct TopicView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
+            .background { TapToHideKeyboard(state: reply) }
         }
         .background(Color.canvas)
         .scrollDismissesKeyboard(.interactively)
