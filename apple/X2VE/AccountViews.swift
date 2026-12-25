@@ -172,11 +172,12 @@ struct ReplyDraft: Identifiable {
     var id: String { "\(topic)-\(parent?.id ?? 0)" }
 }
 
-struct ReplyComposer: View {
+/// Sits on the keyboard and grows with the text, so the topic stays readable while writing.
+struct ReplyBar: View {
     let draft: ReplyDraft
+    let close: () -> Void
     let sent: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var sending = false
     @State private var error: String?
@@ -185,37 +186,65 @@ struct ReplyComposer: View {
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: draft.parent.map { tr("Reply to \($0.author)") } ?? tr("Reply"))
-                .overlay(alignment: .topTrailing) {
-                    Button { Task { await send() } } label: {
-                        Group { if sending { ProgressView().tint(.white) } else { Text(tr("Send")) } }
-                            .font(.app(15, .semibold)).foregroundStyle(isEmpty ? Color.soft : .white)
-                            .padding(.horizontal, 18).frame(minHeight: 44)
-                            .background(isEmpty ? Color.selected : Color(red: 0.18, green: 0.44, blue: 0.85), in: Capsule())
+        VStack(alignment: .leading, spacing: 0) {
+            // While typing to the topic itself there is nothing to explain, and hiding the keyboard closes an empty bar.
+            if draft.parent != nil || !focused {
+                HStack(spacing: 4) {
+                    Text(target).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
+                            .frame(width: 44, height: 36).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).disabled(isEmpty || sending)
-                    .accessibilityIdentifier("send-reply")
-                    .padding(.trailing, 18).padding(.top, 18)
+                    .buttonStyle(.plain).disabled(sending).accessibilityLabel(tr("Close"))
                 }
-            VStack(alignment: .leading, spacing: 12) {
-                if let parent = draft.parent {
-                    Text(tr("#\(parent.floor) \(parent.author): \(parent.content.plainText(image: tr("[image]")).replacingOccurrences(of: "\n", with: " "))"))
-                        .font(.app(13)).foregroundStyle(Color.soft).lineLimit(2)
-                }
-                if let error { Text(error).font(.app(13)).foregroundStyle(.red) }
-                TextEditor(text: $text).font(.app(17)).lineSpacing(5).foregroundStyle(Color.ink)
-                    .scrollContentBackground(.hidden).focused($focused).disabled(sending)
-                    .autocorrectionDisabled(Self.isTesting)
-                    .padding(.horizontal, 11).padding(.vertical, 8)
-                    .background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityIdentifier("reply-text")
+                .padding(.leading, 18)
             }
-            .padding(.horizontal, 18).padding(.bottom, 14)
+            if let error { Text(error).font(.app(13)).foregroundStyle(.red).padding(.horizontal, 18).padding(.top, draft.parent == nil ? 10 : 0) }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(tr("Write a reply"), text: $text, axis: .vertical).font(.app(17)).lineSpacing(3).lineLimit(1...6)
+                    .foregroundStyle(Color.ink).focused($focused).disabled(sending)
+                    .autocorrectionDisabled(Self.isTesting)
+                    .padding(.vertical, 11).frame(minHeight: 48)
+                    .accessibilityIdentifier("reply-text")
+                Button { Task { await send() } } label: {
+                    Group {
+                        if sending { ProgressView() } else { Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)) }
+                    }
+                    .foregroundStyle(isEmpty ? Color.soft : .white).frame(width: 36, height: 36)
+                    .background(isEmpty || sending ? Color.selected : Color(red: 0.18, green: 0.44, blue: 0.85), in: Circle())
+                    .frame(width: 44, height: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(isEmpty || sending)
+                .accessibilityLabel(tr("Send")).accessibilityIdentifier("send-reply")
+            }
+            .padding(.leading, 18).padding(.trailing, 4)
         }
-        .interactiveDismissDisabled(sending)
-        .onAppear { text = app.drafts[draft.id] ?? ""; focused = true }
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.hairline, lineWidth: 0.75))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .task {
+            text = app.drafts[draft.id] ?? ""
+            focused = true
+            // A sheet that is still closing takes the keyboard away again.
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if !focused { focused = true }
+            }
+        }
         .onChange(of: text) { app.drafts[draft.id] = text }
+        .onChange(of: focused) { _, now in
+            guard !now, !sending, isEmpty else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if !focused, isEmpty { close() }
+            }
+        }
+    }
+
+    private var target: String {
+        guard let parent = draft.parent else { return tr("Reply") }
+        return tr("#\(parent.floor) \(parent.author): \(parent.content.plainText(image: tr("[image]")).replacingOccurrences(of: "\n", with: " "))")
     }
 
     /// Typing with autocorrection on deadlocks the iOS 27 simulator.
@@ -230,14 +259,16 @@ struct ReplyComposer: View {
     private func send() async {
         sending = true
         error = nil
-        defer { sending = false }
         do {
             try await V2EXClient.shared.reply(text.trimmingCharacters(in: .whitespacesAndNewlines), topic: draft.topic, to: draft.parent)
-            text = ""
             app.drafts[draft.id] = nil
             Haptics.light()
-            dismiss()
+            close()
             sent()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = error.localizedDescription
+            sending = false
+            focused = true
+        }
     }
 }

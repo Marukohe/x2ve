@@ -1635,29 +1635,6 @@
         }
       }
     },
-    "Reply to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reply to %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回复 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回覆 %@"
-          }
-        }
-      }
-    },
     "Reply to floor %lld, %@": {
       "extractionState": "manual",
       "localizations": {

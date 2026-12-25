@@ -156,9 +156,14 @@ final class AccountTests: XCTestCase {
 
         tap("第 2 楼的操作")
         app.buttons["回复"].firstMatch.tap()
-        let editor = app.textViews["reply-text"]
+        let editor = app.descendants(matching: .any)["reply-text"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        try await Task.sleep(for: .seconds(1.5))
+        // The topic stays in view, with the reply being answered above the bar.
+        XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["第 2 楼的操作"].isHittable)
+        XCTAssertLessThan(app.buttons["第 2 楼的操作"].frame.maxY, editor.frame.minY)
         editor.typeText("too fast")
         shot("composer")
         app.buttons["send-reply"].tap()
@@ -172,6 +177,11 @@ final class AccountTests: XCTestCase {
         see("回复已发送")
         see("a & 50% + b")
         shot("replied")
+
+        tap("写回复")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        editor.typeText("One\nTwo\nThree")
+        shot("reply-topic")
 
         log = try await get("/log")
         let sent = log.split(separator: "\n").map(String.init)

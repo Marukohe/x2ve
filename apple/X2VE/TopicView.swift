@@ -118,6 +118,19 @@ struct TopicView: View {
     init(id: Int) { _store = State(initialValue: TopicStore(id: id)) }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.onChange(of: draft?.id) {
+                guard let parent = draft?.parent else { return }
+                Task {
+                    // Once the keyboard is up, show the reply being answered right above it.
+                    try? await Task.sleep(for: .milliseconds(700))
+                    withAnimation { proxy.scrollTo(parent.id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let topic = store.topic {
@@ -136,6 +149,7 @@ struct TopicView: View {
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
         }
         .background(Color.canvas)
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await Task { await store.refresh() }.value }
         .task {
             await store.open()
@@ -148,7 +162,11 @@ struct TopicView: View {
                     .accessibilityLabel(tr("More"))
             }
         }
-        .safeAreaInset(edge: .bottom) { if store.topic != nil { actionBar } }
+        .safeAreaInset(edge: .bottom) {
+            if let draft {
+                ReplyBar(draft: draft) { self.draft = nil } sent: { show(tr("Reply sent")); Task { await store.refresh() } }.id(draft.id)
+            } else if store.topic != nil { actionBar }
+        }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
         .onChange(of: account.blocked) { store.arrange() }
         .sheet(isPresented: $showsActions) {
@@ -168,10 +186,6 @@ struct TopicView: View {
                 }
             }
             .sheetStyle().presentationDetents([.height(ActionList.height(4))])
-        }
-        .sheet(item: $draft) { draft in
-            ReplyComposer(draft: draft) { show(tr("Reply sent")); Task { await store.refresh() } }
-                .environment(app).sheetStyle().presentationDetents([.medium, .large])
         }
         .alert(tr("Send thanks?"), isPresented: Binding { thanking != nil } set: { if !$0 { thanking = nil } }, presenting: thanking) { target in
             Button(tr("Cancel"), role: .cancel) {}
