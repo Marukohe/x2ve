@@ -1,0 +1,195 @@
+import XCTest
+
+/// Signing in and acting as a member, always against scripts/mock-v2ex.py and never the real site.
+@MainActor
+final class AccountTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let host = "http://127.0.0.1:8378"
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        _ = try await get("/reset")
+    }
+
+    private func get(_ path: String) async throws -> String {
+        String(decoding: try await URLSession.shared.data(from: URL(string: host + path)!).0, as: UTF8.self)
+    }
+
+    private func launch(_ route: String? = nil) {
+        app.launchEnvironment["X2VE_HOST"] = host
+        if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
+        // Empty values hide what earlier tests saved.
+        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
+                               "-account", "", "-blocked", "()"]
+        app.launch()
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func tap(_ label: String, line: UInt = #line) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), label, line: line)
+        button.tap()
+    }
+
+    private func see(_ text: String, line: UInt = #line) {
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 10), text, line: line)
+    }
+
+    private func signIn(password: String = "right") {
+        let fields = app.webViews.textFields
+        XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 20))
+        for (index, text) in ["me", password].enumerated() {
+            let field = fields.element(boundBy: index)
+            // The page zooms while the first keyboard appears, and keys pressed meanwhile get lost.
+            for _ in 0..<3 where field.value as? String != text {
+                field.tap()
+                let typed = field.value as? String ?? ""
+                if typed != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count)) }
+                field.typeText(text)
+            }
+            XCTAssertEqual(field.value as? String, text)
+        }
+        app.webViews.buttons["Go"].tap()
+    }
+
+    private func waitForSheetToClose() {
+        XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 15))
+    }
+
+    func testSignInNotificationsAndSignOut() async throws {
+        launch("drawer")
+        tap("登录")
+        signIn(password: "wrong")
+        see("Wrong")
+        shot("signin")
+        signIn()
+        waitForSheetToClose()
+        shot("signedin-drawer")
+        tap("账号")
+        see("提醒")
+        shot("account")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提醒'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["提醒"].waitForExistence(timeout: 5))
+        see("Nice work")
+        see("感谢了你")
+        shot("notifications")
+        app.staticTexts["Nice work"].firstMatch.tap()
+        see("Body of the topic")
+        app.terminate()
+
+        launch("drawer")
+        tap("登录")  // The saved account is hidden by the launch arguments, so sign in again.
+        signIn()
+        waitForSheetToClose()
+        tap("账号")
+        tap("退出登录")
+        XCTAssertTrue(app.buttons["登录"].firstMatch.waitForExistence(timeout: 10))
+        try await Task.sleep(for: .seconds(2))
+        let log = try await get("/log")
+        XCTAssertTrue(log.contains("/signout"), log)
+    }
+
+    func testMembersOnlyTopic() {
+        launch("t/8")
+        shot("members-only")
+        tap("登录")
+        signIn()
+        waitForSheetToClose()
+        see("Body of the topic")
+    }
+
+    func testActions() async throws {
+        launch("t/7")
+        see("Body of the topic")
+        tap("写回复")  // Signed out, so this asks to sign in first
+        signIn()
+        waitForSheetToClose()
+
+        tap("加入收藏")
+        XCTAssertTrue(app.buttons["取消收藏"].firstMatch.waitForExistence(timeout: 10))
+
+        tap("感谢作者")
+        see("无法撤销")
+        shot("thank")
+        app.alerts.buttons["取消"].tap()
+        var log = try await get("/log")
+        XCTAssertFalse(log.contains("/thank/"), log)
+        tap("感谢作者")
+        app.alerts.buttons["感谢"].tap()
+        XCTAssertTrue(app.buttons["已感谢"].firstMatch.waitForExistence(timeout: 10))
+        shot("topic-actions")
+
+        tap("第 2 楼的操作")
+        see("屏蔽 bob")
+        shot("reply-actions")
+        app.buttons["感谢"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
+        app.alerts.buttons["感谢"].tap()
+        see("感谢已发送")
+
+        tap("第 2 楼的操作")
+        app.buttons["回复"].firstMatch.tap()
+        let editor = app.textViews["reply-text"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("too fast")
+        shot("composer")
+        app.buttons["send-reply"].tap()
+        see("You are replying too fast")
+        editor.typeText(" & 50% + ok")
+        // The mock refuses anything containing "too fast", so write something else.
+        editor.press(forDuration: 1.2)
+        if app.menuItems["全选"].waitForExistence(timeout: 3) { app.menuItems["全选"].tap() }
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 25) + "a & 50% + b")
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        see("a & 50% + b")
+        shot("replied")
+
+        log = try await get("/log")
+        let sent = log.split(separator: "\n").map(String.init)
+        XCTAssertEqual(sent.filter { $0.contains("/favorite/topic/7") }.count, 1, log)
+        XCTAssertEqual(sent.filter { $0.contains("/thank/topic/7") }.count, 1, log)
+        XCTAssertEqual(sent.filter { $0.contains("/thank/reply/12") }.count, 1, log)
+        XCTAssertTrue(sent.last?.contains(#""content": "@bob a & 50% + b", "parent": "12""#) == true, log)
+    }
+
+    func testReportAndBlock() async throws {
+        launch("t/7")
+        see("Buy my things")
+        tap("第 3 楼的操作")
+        tap("屏蔽 spammer")
+        see("已屏蔽 spammer")
+        XCTAssertTrue(app.staticTexts["Buy my things"].waitForNonExistence(timeout: 5))
+        shot("blocked")
+
+        tap("更多")
+        tap("举报主题")
+        signIn()
+        waitForSheetToClose()
+        tap("更多")
+        shot("more")
+        tap("举报主题")
+        see("已向 V2EX 举报")
+        let log = try await get("/log")
+        XCTAssertTrue(log.contains("/report/topic/7"), log)
+
+        app.navigationBars.buttons.firstMatch.tap()
+        see("Members only")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Spam topic'")).firstMatch.exists)
+        tap("打开侧栏")
+        tap("设置")
+        see("已屏蔽的用户")
+        shot("blocked-settings")
+        app.swipeUp()
+        tap("取消屏蔽")
+        XCTAssertTrue(app.buttons["取消屏蔽"].waitForNonExistence(timeout: 5))
+    }
+}

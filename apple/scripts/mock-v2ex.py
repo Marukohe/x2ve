@@ -1,0 +1,129 @@
+"""Fake V2EX for UI tests, so that no test ever posts or spends coins on the real site.
+
+Hand-written after the site's public scripts and other clients, not captured from a signed-in page.
+Received actions are written to a file. GET /reset starts over.
+"""
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlparse
+
+LOG = sys.argv[1]
+S = {}
+
+def reset():
+    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, thanked=False, unread=2, thanked_replies=[],
+             replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
+    open(LOG, "w").close()
+
+def page(signed_in, main):
+    if signed_in:
+        top = f'<a href="/member/me">me</a><a href="#" onclick="location.href=\'/signout?once={S["once"]}\'">Sign Out</a>'
+        side = f'<img class="avatar" src="/me.png"><a href="/notifications"><strong>{S["unread"]}</strong> unread</a>'
+    else:
+        top, side = '<a href="/signin">Sign in</a>', ''
+    return f'<html><head><meta name="viewport" content="width=device-width"></head><body><div id="Top">{top}</div><div id="Rightbar">{side}</div><div id="Main">{main}</div></body></html>'
+
+def item(id, title, author):
+    return (f'<div class="cell item"><a href="/t/{id}#reply1" class="topic-link">{title}</a><span class="topic_info">'
+            f'<a class="node" href="/go/test">Test</a> <strong><a href="/member/{author}">{author}</a></strong></span></div>')
+
+LIST = '<div id="Tabs"></div>' + item(7, "Mock topic", "ann") + item(8, "Members only", "ann") + item(9, "Spam topic", "spammer")
+
+def topic(id, signed_in, problem=""):
+    o = S["once"]
+    html = (f'<div class="box"><div class="header"><a href="/go/test">Test</a><h1>{"Mock topic" if id == 7 else "Members only"}</h1>'
+            f'<small class="gray"><a href="/member/ann">ann</a></small></div><div class="topic_content"><p>Body of the topic</p></div>')
+    if signed_in:
+        word = "unfavorite" if S["favorite"] else "favorite"
+        html += f'<div class="topic_buttons"><a href="/{word}/topic/{id}?once={o}">x</a><a onclick="location.href=\'/report/topic/{id}?once={o}\'">Report</a>'
+        html += ('<span class="topic_thanked">Thanked</span>' if S["thanked"] else '') + '</div>'
+    html += '</div>' + (f'<div class="problem"><ul><li>{problem}</li></ul></div>' if problem else '')
+    for floor, (rid, author, text, parent) in enumerate(S["replies"], 1):
+        link = f' data-parent-id="{parent}"' if parent and signed_in else ''
+        thanked = '<div class="thank_area thanked"></div>' if rid in S["thanked_replies"] else ''
+        html += (f'<div id="r_{rid}" class="cell"{link}><strong><a href="/member/{author}">{author}</a></strong>'
+                 f'<span class="no">{floor}</span>{thanked}<div class="reply_content">{text}</div></div>')
+    if signed_in:
+        html += (f'<form method="post" action="/t/{id}"><textarea name="content"></textarea><input type="hidden" name="once" value="{o}">'
+                 '<input type="hidden" name="reply_parent_id" value=""></form>')
+    return html
+
+def notice(id, words, body=""):
+    payload = f'<div class="payload">{body}</div>' if body else ''
+    return (f'<div class="cell" id="n_{id}"><a href="/member/ann"><img class="avatar" src="/a.png"></a><span class="fade">'
+            f'<a href="/member/ann"><strong>ann</strong></a> {words} <a href="/t/7#reply1">Mock topic</a></span><span class="snow">3 days ago</span>{payload}</div>')
+
+SIGNIN = '''<form method="post" action="/signin"><p><input name="u" placeholder="Username" autocorrect="off" autocapitalize="off"></p>
+<p><input name="p" placeholder="Password" type="text" autocorrect="off" autocapitalize="off"></p><p><input type="submit" value="Go"></p></form>'''
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, body, status=200, headers=(), kind="text/html"):
+        data = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        for name, value in headers: self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def redirect(self, to, headers=()): self.send("", 302, [("Location", to), *headers])
+    def log(self, **entry):
+        with open(LOG, "a") as f: f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    @property
+    def signed_in(self): return f"A2=s{S['session']}" in (self.headers.get("Cookie") or "")
+
+    def used(self, query):
+        """Checks and replaces the one-time token."""
+        ok = query.get("once") == [str(S["once"])]
+        S["once"] += 1
+        return ok
+
+    def do_GET(self):
+        url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
+        if path == "/reset": reset(); return self.send("ok")
+        if path == "/log": return self.send(open(LOG).read())
+        if path == "/": return self.send(page(me, LIST))
+        if path == "/signin": return self.send(page(False, SIGNIN))
+        if path == "/t/7": return self.send(page(me, topic(7, me)))
+        if not me: return self.redirect("/signin")
+        if path == "/t/8": return self.send(page(me, topic(8, me)))
+        if path == "/poll_once": return self.send(str(S["once"]))
+        if path == "/my/topics": return self.send(page(me, '<div id="Tabs"></div>' + (item(7, "Mock topic", "ann") if S["favorite"] else '')))
+        if path == "/notifications":
+            S["unread"] = 0
+            return self.send(page(me, '<div id="notifications">' + notice(1, "replied to you in", "Nice <b>work</b>") + notice(2, "thanked your topic") + '</div>'))
+        if not self.used(query): return self.redirect("/")
+        self.log(path=path)
+        if path == "/signout": S["session"] += 1; return self.redirect("/")
+        if path in ("/favorite/topic/7", "/unfavorite/topic/7"): S["favorite"] = path.startswith("/fav"); return self.redirect("/t/7")
+        if path == "/report/topic/7": return self.redirect("/t/7")
+        self.send("", 404)
+
+    def do_POST(self):
+        url = urlparse(self.path); path = url.path
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        form = parse_qs(body, keep_blank_values=True)
+        if path == "/signin":
+            if form["p"] != ["right"]: return self.send(page(False, '<div class="problem">Wrong</div>' + SIGNIN))
+            return self.redirect("/", [("Set-Cookie", f"A2=s{S['session']}; Path=/; HttpOnly; Max-Age=86400")])
+        if not self.signed_in: return self.redirect("/signin")
+        if path.startswith("/thank/"):
+            ok = self.used(parse_qs(url.query))
+            self.log(path=path, ok=ok)
+            if ok and path.startswith("/thank/topic/"): S["thanked"] = True
+            elif ok: S["thanked_replies"].append(int(path.split("/")[-1]))
+            return self.send(json.dumps({"success": ok, "once": S["once"], "message": "" if ok else "Bad token"}), kind="application/json")
+        if path == "/t/7":
+            ok = self.used(form)
+            text = form["content"][0]; parent = form["reply_parent_id"][0]
+            self.log(path=path, ok=ok, content=text, parent=parent)
+            if "too fast" in text: return self.send(page(True, topic(7, True, "You are replying too fast")))
+            S["replies"].append((20 + len(S["replies"]), "me", text, int(parent) if parent else None))
+            return self.redirect("/t/7#reply4")
+        self.send("", 404)
+
+    def log_message(self, *args): pass
+
+reset()
+HTTPServer(("127.0.0.1", 8378), Handler).serve_forever()

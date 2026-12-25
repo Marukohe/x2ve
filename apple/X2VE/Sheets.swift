@@ -75,6 +75,7 @@ struct NodesSheet: View {
 }
 
 struct SettingsSheet: View {
+    private let account = AccountModel.shared
     @State private var cleared = false
 
     var body: some View {
@@ -121,6 +122,21 @@ struct SettingsSheet: View {
                         .buttonStyle(.plain)
                     }
                     .cardSurface()
+
+                    if !account.blocked.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(tr("Blocked users")).frame(minHeight: 50)
+                            ForEach(account.blocked, id: \.self) { name in
+                                HStack {
+                                    Text(name).foregroundStyle(Color.soft).lineLimit(1)
+                                    Spacer()
+                                    Button(tr("Unblock")) { Haptics.selection(); account.unblock(name) }
+                                        .buttonStyle(.plain).foregroundStyle(Color.brand).frame(minHeight: 44)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.bottom, 6).cardSurface()
+                    }
 
                 }
                 .font(.app(16)).foregroundStyle(Color.ink)

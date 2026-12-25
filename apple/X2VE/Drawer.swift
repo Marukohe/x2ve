@@ -86,6 +86,7 @@ final class DrawerContainerController<Sidebar: View, Content: View>: UIViewContr
         super.viewDidLoad()
 
         sidebarContainer.backgroundColor = .clear
+        sidebarContainer.accessibilityElementsHidden = true
         view.addSubview(sidebarContainer)
 
         addChild(sidebarHost)
@@ -176,6 +177,7 @@ final class DrawerContainerController<Sidebar: View, Content: View>: UIViewContr
     private func setCardRounded(_ rounded: Bool) {
         guard isCardRounded != rounded else { return }
         isCardRounded = rounded
+        sidebarContainer.accessibilityElementsHidden = !rounded  // Off screen, so VoiceOver must skip it
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         contentCardView.layer.cornerRadius = rounded ? cornerRadius : 0

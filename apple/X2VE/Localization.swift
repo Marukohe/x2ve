@@ -97,6 +97,7 @@ extension Feed {
         switch self {
         case .tab(let tab): tab.title
         case .node(let node): node.title
+        case .favorites: tr("Favorites")
         }
     }
 }
@@ -109,6 +110,9 @@ extension V2EXError: @retroactive LocalizedError {
         case .notFound: tr("This does not exist or you do not have access")
         case .rateLimited: tr("Too many requests. Try again later")
         case .server(let code): tr("V2EX has a problem right now (\(code))")
+        case .challenged: tr("V2EX wants to check that you are human, which cannot be done here. Try again later or use the browser")
+        case .rejected(let message): message.isEmpty ? tr("V2EX refused this. Try again later") : message
+        case .uncertain: tr("The connection broke, so this may already have gone through. Refresh and check before trying again")
         case .unreadable: tr("The page layout changed and cannot be read for now")
         }
     }

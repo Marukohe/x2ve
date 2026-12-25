@@ -27,6 +27,10 @@ struct RootView: View {
         .ignoresSafeArea()
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
         .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
+        .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
+        .sheet(isPresented: $app.showsAccount) {
+            AccountSheet { app.drawerOpen = false; app.path = [$0] }.sheetStyle().presentationDetents([.height(400)])
+        }
         #if DEBUG
         .task { openDebugRoute() }
         #endif
@@ -56,14 +60,20 @@ private struct MainStack: View {
                 .id(app.feed)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { app.drawerOpen = true } label: { MenuGlyph() }
-                            .accessibilityLabel(tr("Open sidebar"))
+                        Button { app.drawerOpen = true } label: {
+                            MenuGlyph().overlay(alignment: .topTrailing) {
+                                if AccountModel.shared.unread > 0 { Circle().fill(Color.brand).frame(width: 8, height: 8).offset(x: 7, y: -6) }
+                            }
+                        }
+                        .accessibilityLabel(tr("Open sidebar"))
                     }
                 }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .topic(let id): TopicView(id: id)
                     case .node(let node): FeedView(feed: .node(node))
+                    case .favorites: FeedView(feed: .favorites)
+                    case .notifications: NotificationsView()
                     }
                 }
         }

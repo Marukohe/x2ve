@@ -44,8 +44,12 @@ public struct Reply: Encodable, Equatable, Sendable, Identifiable {
     public let avatar: URL?
     public let isOP: Bool
     public let date: Date?
-    public let thanks: Int
+    public var thanks: Int
     public let content: [Block]
+    /// The reply this one answers, when the site says so.
+    public var parentID: Int?
+    /// true once the signed-in user has thanked it, otherwise nil.
+    public var thanked: Bool?
 }
 
 public struct TopicDetail: Encodable, Equatable, Sendable {
@@ -60,6 +64,7 @@ public struct TopicDetail: Encodable, Equatable, Sendable {
     public let replyCount: Int
     public let replies: [Reply]
     public let pageCount: Int
+    public var access: TopicAccess?
 }
 
 public enum HomeTab: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -70,15 +75,24 @@ public enum HomeTab: String, CaseIterable, Codable, Sendable, Identifiable {
 public enum Feed: Hashable, Codable, Sendable {
     case tab(HomeTab)
     case node(NodeRef)
+    /// The signed-in user's favorite topics.
+    case favorites
 
     func path(page: Int) -> String {
         switch self {
         case .tab(let tab): "/?tab=\(tab.rawValue)"
         case .node(let node): "/go/\(node.name)?p=\(page)"
+        case .favorites: "/my/topics?p=\(page)"
         }
     }
 }
 
 public enum V2EXError: Error, Equatable {
+    /// Cloudflare wants a person to confirm in a browser before this request.
+    case challenged
     case offline, loginRequired, notFound, rateLimited, server(Int), unreadable
+    /// The site refused, with its own message.
+    case rejected(String)
+    /// The connection broke after sending, so the action may or may not have gone through.
+    case uncertain
 }

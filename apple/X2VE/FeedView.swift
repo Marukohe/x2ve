@@ -8,6 +8,7 @@ final class FeedStore {
     }
     private(set) var loaded = false
     private(set) var error: String?
+    private(set) var needsSignIn = false
     private(set) var hasMore = false
     private var page = 1
     private var isLoadingMore = false
@@ -29,6 +30,7 @@ final class FeedStore {
             loaded = true
         } catch is CancellationError {
         } catch {
+            needsSignIn = error as? V2EXError == .loginRequired
             self.error = error.localizedDescription
         }
     }
@@ -51,6 +53,7 @@ struct FeedView: View {
     let feed: Feed
     @Environment(AppModel.self) private var app
     @State private var store = FeedStore()
+    private let account = AccountModel.shared
 
     var body: some View {
         ScrollView {
@@ -59,7 +62,7 @@ struct FeedView: View {
                     Text(tr("\(error). Showing earlier content."))
                         .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
                 }
-                ForEach(store.topics) { topic in
+                ForEach(store.topics.filter { !account.isBlocked($0.author) }) { topic in
                     NavigationLink(value: Route.topic(topic.id)) {
                         TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id))
                     }
@@ -68,7 +71,7 @@ struct FeedView: View {
                 }
                 if store.topics.isEmpty {
                     if let error = store.error {
-                        StatusView(title: error) { Task { await store.refresh(feed) } }
+                        StatusView(title: error, signIn: store.needsSignIn) { Task { await store.refresh(feed) } }
                     } else if store.loaded {
                         StatusView(title: tr("No topics here yet"))
                     } else {
@@ -84,6 +87,7 @@ struct FeedView: View {
         .background(Color.canvas)
         .refreshable { await Task { await store.refresh(feed) }.value }
         .task { await store.open(feed) }
+        .onChange(of: account.account?.username) { Task { await store.refresh(feed) } }
         .navigationTitle(feed.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -100,7 +104,7 @@ struct FeedView: View {
     }
 
     private var showsNode: Bool {
-        if case .tab = feed { true } else { false }
+        if case .node = feed { false } else { true }
     }
 }
 

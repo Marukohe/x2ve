@@ -36,7 +36,9 @@ public enum PageParser {
             Supplement(date: try date(in: element.select("span[title]").first()),
                        content: try element.select(".topic_content").first().map(RichParser.parse) ?? [])
         }
-        let replies = try doc.select("div[id^=r_]").array().compactMap(reply)
+        let replies = try doc.select("div[id^=r_]").array().filter { element in
+            !element.parents().array().contains { $0.hasClass("reply-quote") || $0.tagName() == "template" }
+        }.compactMap(reply)
         let countText = try doc.select("#topic-replies .cell > span.gray").first()?.text() ?? ""
         return TopicDetail(
             id: id,
@@ -49,10 +51,27 @@ public enum PageParser {
             supplements: supplements,
             replyCount: Int(countText.prefix(while: \.isNumber)) ?? replies.count,
             replies: replies,
-            pageCount: try pageCount(doc))
+            pageCount: try pageCount(doc),
+            access: html.contains("/signout") ? TopicAccess(
+                favorited: action("unfavorite", topic: id, in: html) != nil,
+                thanked: try doc.select(".topic_thanked").first() != nil,
+                canReport: action("report", topic: id, in: html) != nil) : nil)
     }
 
-    private static func reply(_ element: Element) throws -> Reply? {
+    /// Signed-in users can choose layouts that nest replies or quote the parent inside a reply. Reads only the reply itself.
+    private static func reply(_ cell: Element) throws -> Reply? {
+        var element = cell
+        var parent = Int(try cell.attr("data-parent-id"))
+        let extras = "[id^=r_], .reply-group, .reply-answered, template"
+        let quotes = ".reply-strip, .reply-quote, .reply-to, .reply-chip"
+        if try cell.select(extras + ", " + quotes).array().contains(where: { $0 !== cell }), let own = cell.copy() as? Element {
+            try own.select(extras).array().filter { $0 !== own }.forEach { try $0.remove() }
+            if parent == nil, let link = try own.select(quotes).select("a[href*=#r_]").first() {
+                parent = number(after: "#r_", in: String(try link.attr("href").drop { $0 != "#" }))
+            }
+            try own.select(quotes).remove()
+            element = own
+        }
         guard let id = Int(element.id().dropFirst(2)),
               let floor = Int(try element.select("span.no").first()?.text() ?? ""),
               let body = try element.select(".reply_content").first() else { return nil }
@@ -65,7 +84,9 @@ public enum PageParser {
             isOP: try element.select(".badge.op").first() != nil,
             date: try date(in: element.select("span.ago").first()),
             thanks: Int(try heart?.text().trimmingCharacters(in: .whitespaces) ?? "") ?? 0,
-            content: RichParser.parse(body))
+            content: RichParser.parse(body),
+            parentID: parent == 0 ? nil : parent,
+            thanked: try element.select(".thanked").first() != nil ? true : nil)
     }
 
     private static func node(_ link: Element) throws -> NodeRef? {
@@ -74,7 +95,7 @@ public enum PageParser {
         return NodeRef(name: String(href.dropFirst(4)), title: try link.text())
     }
 
-    private static func avatar(in element: Element) throws -> URL? {
+    static func avatar(in element: Element) throws -> URL? {
         guard let src = try element.select("img.avatar").first()?.attr("src") else { return nil }
         // Lists and replies link small avatars; switch to the large ones so they look sharp.
         return URL(string: RichParser.absolute(src)
@@ -82,16 +103,16 @@ public enum PageParser {
             .replacingOccurrences(of: "?s=48&", with: "?s=96&"))
     }
 
-    private static func pageCount(_ doc: Document) throws -> Int {
+    static func pageCount(_ doc: Document) throws -> Int {
         Int(try doc.select("input.page_input").first()?.attr("max") ?? "") ?? 1
     }
 
-    private static func number(after prefix: String, in href: String) -> Int? {
+    static func number(after prefix: String, in href: String) -> Int? {
         guard href.hasPrefix(prefix) else { return nil }
         return Int(href.dropFirst(prefix.count).prefix(while: \.isNumber))
     }
 
-    private static func date(in element: Element?) throws -> Date? {
+    static func date(in element: Element?) throws -> Date? {
         guard let text = try element?.attr("title") else { return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

@@ -32,7 +32,7 @@ HTML content is converted to blocks. Clients render only blocks and never use a 
 
 ## Reply relations
 
-Each reply has at most one parent. Take the first `@username` in the content and look only at earlier floors:
+Each reply has at most one parent. Pages served to signed-in users may name it (`data-parent-id`, or a link to `#r_{id}` in the quote above the reply); that always wins. Otherwise, take the first `@username` in the content and look only at earlier floors:
 1. With `#N`, if floor N really is by that user → floor N
 2. Otherwise → that user's most recent earlier floor
 3. Not found → no parent
@@ -44,6 +44,25 @@ The list is arranged in threads. Replies without a parent are first comments, or
 - When showing only the original poster, list replies flat by floor and quote every parent.
 
 Conversation = the chain of parents back to the origin, plus direct replies to the current floor.
+
+## Account
+
+- Sign in on V2EX's own page in a web view with a throwaway store. When the page leaves `/signin`, `/2fa` and `/forgot`, copy its cookies to the app. Never read the form.
+- Cloudflare may show a human check before the sign-in page. Leave it to the user. If any other request gets one (`cf-mitigated: challenge`), say so; never try to get around it.
+- A page is signed in if it contains `/signout`. The session may belong to `www` or `edge.v2ex.com`; try both and keep the one that works.
+- Actions take a one-time token. Get it from `/poll_once` or from the page right before acting:
+
+| Action | Request |
+|---|---|
+| Thank | POST `/thank/topic/{id}?once=` or `/thank/reply/{id}?once=`, answers JSON `{success, message}` |
+| Favorite, report | GET the address found on the topic page: `/favorite`, `/unfavorite` or `/report` + `/topic/{id}?once=` |
+| Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor` |
+
+- Never repeat an action automatically. If the connection breaks after sending, say that it may have gone through.
+- Always confirm before thanking: it spends coins and cannot be undone.
+- Blocking is local and works signed out. It hides a user's topics, replies and notifications.
+- There is no known way to report a single reply.
+- Signed-in markup comes from the site's public scripts and other open-source clients. No signed-in page has been captured yet, so treat it as unconfirmed.
 
 ## Interface
 

@@ -4,6 +4,8 @@ import X2VEKit
 enum Route: Hashable {
     case topic(Int)
     case node(NodeRef)
+    case favorites
+    case notifications
 }
 
 enum Appearance: String, CaseIterable {
@@ -49,6 +51,10 @@ final class AppModel {
     var drawerOpen = false
     var showsNodes = false
     var showsSettings = false
+    var showsSignIn = false
+    var showsAccount = false
+    /// Unsent replies, kept until the app quits.
+    @ObservationIgnored var drafts: [String: String] = [:]
     private var read: [Int] { didSet { save(read, "read") } }
 
     init() {

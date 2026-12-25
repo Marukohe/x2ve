@@ -8,6 +8,7 @@ DEVICE=x2ve-test
 mkdir -p build
 xcrun simctl list devices | grep -q "$DEVICE (" || xcrun simctl create "$DEVICE" "iPhone 17" >/dev/null
 rm -rf build/ui.xcresult "build/ui-$LOOK"
+python3 scripts/mock-v2ex.py build/v2ex.jsonl >/dev/null 2>&1 & MOCK=$!
 trap 'kill $MOCK' EXIT
 STATUS=0
 TEST_RUNNER_LOOK="$LOOK" xcodebuild test ${ONLY:+-only-testing:X2VEUITests/$ONLY} \

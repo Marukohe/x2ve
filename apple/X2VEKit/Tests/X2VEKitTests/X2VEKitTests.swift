@@ -76,4 +76,62 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(next.map { $0.root?.floor }, [nil, 7])
         XCTAssertEqual(next.first?.parent?.floor, 5)
     }
+
+    /// Signed-in pages are hand-written after the site's scripts and other clients; there is no captured sample yet.
+    func testSignedInTopic() throws {
+        let page = """
+        <div id="Top"><div class="tools"><a href="/member/me">me</a><a href="#" onclick="location.href='/signout?once=5'">Sign Out</a></div></div>
+        <div id="Rightbar"><img class="avatar" src="//cdn.v2ex.com/me.png"><a href="/notifications" class="fade"><strong>3</strong> unread</a></div>
+        <div id="Main"><div class="box"><div class="header"><h1>Title</h1></div></div>
+        <div class="topic_buttons"><a href="/unfavorite/topic/7?once=5" class="tb">x</a>
+        <a onclick="if (confirm('?')) { location.href = '/report/topic/7?once=5'; }">Report</a><span class="topic_thanked">ok</span></div>
+        <div class="problem"><ul><li>Slow down</li></ul></div>
+        <div id="r_11" class="cell"><strong><a href="/member/ann">ann</a></strong><span class="no">1</span><div class="reply_content">first</div>
+          <div class="reply-group"><div id="r_12" class="cell" data-parent-id="11"><strong><a href="/member/bob">bob</a></strong><span class="no">2</span>
+          <div class="thank_area thanked"></div><div class="reply_content">no mention</div></div></div></div>
+        <div id="r_13" class="cell"><div class="reply-strip"><a href="#r_12">bob #2</a></div><strong><a href="/member/cat">cat</a></strong>
+          <span class="no">3</span><div class="reply_content">quoting</div></div>
+        <form method="post" action="/t/7"><textarea name="content"></textarea><input type="hidden" name="once" value="5">
+          <input type="hidden" name="reply_parent_id" value=""><input type="submit" name="go" value="Send"></form></div>
+        """
+        let topic = try PageParser.topic(page, id: 7)
+        XCTAssertEqual(topic.access, TopicAccess(favorited: true, thanked: true, canReport: true))
+        XCTAssertEqual(topic.replies.map(\.floor), [1, 2, 3])
+        XCTAssertEqual(topic.replies.map(\.parentID), [nil, 11, 12])
+        XCTAssertEqual(topic.replies.map(\.thanked), [nil, true, nil])
+        XCTAssertEqual(topic.replies[0].content, [.paragraph([Span(text: "first")])])
+        let talk = Conversation(topic.replies)
+        XCTAssertEqual(topic.replies.map { talk.parent(of: $0)?.floor }, [nil, 1, 2])
+
+        XCTAssertEqual(try PageParser.account(page), Account(username: "me", avatar: URL(string: "https://cdn.v2ex.com/me.png")))
+        XCTAssertEqual(PageStatus(html: page, requested: .now)?.unread, 3)
+        XCTAssertEqual(PageParser.action("unfavorite", topic: 7, in: page), "/unfavorite/topic/7?once=5")
+        XCTAssertNil(PageParser.action("favorite", topic: 7, in: page))
+        XCTAssertEqual(try PageParser.replyForm(page, topic: 7), ["once": "5", "reply_parent_id": ""])
+        XCTAssertEqual(PageParser.problem(page), "Slow down")
+    }
+
+    func testSignedOutPage() throws {
+        let page = try html("topic-code")
+        XCTAssertNil(try PageParser.account(page))
+        XCTAssertNil(try PageParser.topic(page, id: 5009001).access)
+        XCTAssertEqual(PageStatus(html: page, requested: .now)?.signedIn, false)
+    }
+
+    func testNotifications() throws {
+        func cell(_ id: Int, _ words: String, _ after: String = "") -> String {
+            """
+            <div class="cell" id="n_\(id)"><table><tr><td><a href="/member/ann"><img class="avatar" src="/a.png" alt="ann"></a></td>
+            <td><span class="fade"><a href="/member/ann"><strong>ann</strong></a> \(words) <a href="/t/9#reply4">Thank you topic</a> \(after)</span>
+            <span class="snow">3 days ago</span><div class="payload">@me <b>hi</b></div></td></tr></table></div>
+            """
+        }
+        let page = try PageParser.notifications("<div id=\"notifications\">" + cell(1, "在", "里回复了你") + cell(2, "在回复", "时提到了你")
+            + cell(3, "感谢了你在主题", "里的回复") + cell(4, "收藏了你发布的主题") + cell(5, "did something in") + "</div>")
+        XCTAssertEqual(page.items.map(\.kind), [.reply, .mention, .thank, .favorite, .other])
+        XCTAssertEqual(page.items[0].topicID, 9)
+        XCTAssertEqual(page.items[0].author, "ann")
+        XCTAssertEqual(page.items[0].ago, "3 days ago")
+        XCTAssertEqual(page.items[0].content.plainText, "@me hi")
+    }
 }

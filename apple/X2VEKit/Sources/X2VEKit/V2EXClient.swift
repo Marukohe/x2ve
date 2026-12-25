@@ -3,7 +3,16 @@ import Foundation
 
 public struct V2EXClient: Sendable {
     public static let shared = V2EXClient()
-    private static let origin = "https://www.v2ex.com"
+    /// The site answers on several hosts and a session may belong to only one of them.
+    private static let hosts = ["https://www.v2ex.com", "https://edge.v2ex.com"]
+    private static let originKey = "origin"
+    public static var origin: String {
+        #if DEBUG
+        if let test = ProcessInfo.processInfo.environment["X2VE_HOST"] { return test }
+        #endif
+        let saved = UserDefaults.standard.string(forKey: originKey)
+        return hosts.first { $0 == saved } ?? hosts[0]
+    }
 
     private let session: URLSession
     private let folder: URL
@@ -57,26 +66,150 @@ public struct V2EXClient: Sendable {
         return nodes
     }
 
-    private func load(_ path: String) async throws -> Data {
+    public func notifications(page: Int = 1) async throws -> NotificationPage {
+        try PageParser.notifications(await html("/notifications?p=\(page)"))
+    }
+
+    // MARK: Session
+
+    /// Finds the host that accepts the current cookies and keeps using it. nil if none does.
+    public func findAccount() async throws -> Account? {
+        for host in Self.hosts {
+            UserDefaults.standard.set(host, forKey: Self.originKey)
+            if let account = try PageParser.account(await html("/?tab=all")) { return account }
+        }
+        UserDefaults.standard.removeObject(forKey: Self.originKey)
+        return nil
+    }
+
+    /// Ends the session on the site if it can be reached; the local cookies are removed either way.
+    public func signOut() async {
+        if let once = try? await once() { _ = try? await html("/signout?once=\(once)") }
+        forgetSession()
+    }
+
+    public func forgetSession() {
+        let storage = HTTPCookieStorage.shared
+        let hosts = (Self.hosts + [Self.origin]).compactMap { URL(string: $0)?.host() }
+        for cookie in storage.cookies ?? [] {
+            let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            if domain == "v2ex.com" || domain.hasSuffix(".v2ex.com") || hosts.contains(domain) { storage.deleteCookie(cookie) }
+        }
+        UserDefaults.standard.removeObject(forKey: Self.originKey)
+        clearCache()
+    }
+
+    // MARK: Actions
+    // None of these is ever repeated automatically: they post publicly or spend coins.
+
+    /// Every action needs a fresh one-time token; the site replaces it often.
+    private func once() async throws -> String {
+        let text = try await html("/poll_once").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.allSatisfy(\.isNumber) else { throw V2EXError.loginRequired }
+        return text
+    }
+
+    public func thank(topic id: Int) async throws { try await thank("topic/\(id)") }
+    public func thank(reply id: Int) async throws { try await thank("reply/\(id)") }
+
+    private func thank(_ target: String) async throws {
+        struct Answer: Decodable { let success: Bool; let message: String? }
+        let once = try await once()
+        let data = try await load("/thank/\(target)?once=\(once)", form: [:])
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { throw V2EXError.uncertain }
+        if !answer.success { throw V2EXError.rejected(answer.message ?? "") }
+    }
+
+    /// Returns the state the site reports afterwards.
+    public func setFavorite(_ favorite: Bool, topic id: Int) async throws -> Bool {
+        let page = try await signedInPage("/t/\(id)")
+        guard let action = PageParser.action(favorite ? "favorite" : "unfavorite", topic: id, in: page) else {
+            // Already in the wanted state, for example changed on the website.
+            if PageParser.action(favorite ? "unfavorite" : "favorite", topic: id, in: page) != nil { return favorite }
+            throw V2EXError.unreadable
+        }
+        _ = try await load(action)
+        let after = try await signedInPage("/t/\(id)")
+        return PageParser.action("unfavorite", topic: id, in: after) != nil
+    }
+
+    public func report(topic id: Int) async throws {
+        guard let action = PageParser.action("report", topic: id, in: try await signedInPage("/t/\(id)")) else { throw V2EXError.unreadable }
+        _ = try await load(action)
+    }
+
+    public func reply(_ text: String, topic id: Int, to parent: Reply? = nil) async throws {
+        let page = try await signedInPage("/t/\(id)")
+        guard var form = try PageParser.replyForm(page, topic: id) else {
+            throw PageParser.problem(page).map(V2EXError.rejected) ?? V2EXError.unreadable
+        }
+        form["content"] = text
+        if let parent {
+            // With a real parent the name is enough; otherwise the floor number tells readers which reply is meant.
+            let linked = form["reply_parent_id"] != nil
+            if linked { form["reply_parent_id"] = String(parent.id) }
+            form["content"] = "@\(parent.author) " + (linked ? "" : "#\(parent.floor) ") + text
+        }
+        let result = String(decoding: try await load("/t/\(id)", form: form), as: UTF8.self)
+        if let problem = PageParser.problem(result) { throw V2EXError.rejected(problem) }
+    }
+
+    private func signedInPage(_ path: String) async throws -> String {
+        let page = try await html(path)
+        guard page.contains("/signout") else { throw V2EXError.loginRequired }
+        return page
+    }
+
+    // MARK: Requests
+
+    private func html(_ path: String) async throws -> String { String(decoding: try await load(path), as: UTF8.self) }
+
+    /// Sends a POST when there is a form.
+    private func load(_ path: String, form: [String: String]? = nil) async throws -> Data {
+        let origin = Self.origin
+        var request = URLRequest(url: URL(string: origin + path)!)
+        if let form {
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.setValue(origin, forHTTPHeaderField: "Origin")
+            request.setValue(origin + (path.components(separatedBy: "?").first ?? path), forHTTPHeaderField: "Referer")
+            request.httpBody = Data(form.map { Self.escape($0.key) + "=" + Self.escape($0.value) }.joined(separator: "&").utf8)
+        }
+        let started = Date()
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await session.data(from: URL(string: Self.origin + path)!)
+            (data, response) = try await session.data(for: request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
-        } catch is URLError {
-            throw V2EXError.offline
+        } catch let error as URLError {
+            let neverSent: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed]
+            throw form == nil || neverSent.contains(error.code) ? V2EXError.offline : .uncertain
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { throw V2EXError.challenged }
         switch status {
         case 200: break
         case 404: throw V2EXError.notFound
         case 403, 429: throw V2EXError.rateLimited
         default: throw V2EXError.server(status)
         }
+        if let page = PageStatus(html: String(decoding: data, as: UTF8.self), requested: started) {
+            NotificationCenter.default.post(name: PageStatus.notification, object: page)
+        }
         let landed = response.url?.path() ?? ""
-        if landed.hasPrefix("/signin") { throw V2EXError.loginRequired }
-        if landed.isEmpty || landed == "/", !path.hasPrefix("/?") { throw V2EXError.notFound }
+        if landed.hasPrefix("/signin") || landed.hasPrefix("/2fa") { throw V2EXError.loginRequired }
+        // Content that does not exist redirects home. Actions may end up there too.
+        let isContent = path.hasPrefix("/t/") || path.hasPrefix("/go/")
+        if landed.isEmpty || landed == "/", isContent { throw form == nil ? V2EXError.notFound : .uncertain }
         return data
+    }
+
+    private static func escape(_ text: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        // Forms use CRLF line breaks. alphanumerics includes non-ASCII letters, which must be encoded too.
+        return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+            .addingPercentEncoding(withAllowedCharacters: allowed.intersection(CharacterSet(charactersIn: "\u{21}"..."\u{7E}"))) ?? ""
     }
 
     // MARK: Disk cache

@@ -11,6 +11,8 @@ final class TopicStore {
     private(set) var conversation = Conversation()
     private(set) var rows: [ThreadRow] = []
     private(set) var error: String?
+    private(set) var needsSignIn = false
+    private var pages: [[Reply]] = []
     private(set) var hasMore = false
     private(set) var moreFailed = false
     private var page = 1
@@ -33,6 +35,7 @@ final class TopicStore {
             hasMore = (topic?.pageCount ?? 1) > 1
         } catch is CancellationError {
         } catch {
+            needsSignIn = error as? V2EXError == .loginRequired
             self.error = error.localizedDescription
         }
     }
@@ -46,11 +49,10 @@ final class TopicStore {
         do {
             let result = try await V2EXClient.shared.topic(id, page: next)
             guard page + 1 == next else { return }
-            let known = Set(replies.map(\.id))
+            let known = Set(pages.joined().map(\.id))
             let added = result.replies.filter { !known.contains($0.id) }
-            replies += added
-            conversation = Conversation(replies)
-            rows += conversation.rows(added)
+            pages.append(added)
+            arrange()
             page = next
             hasMore = next < result.pageCount
         } catch is CancellationError {
@@ -61,10 +63,39 @@ final class TopicStore {
 
     private func show(_ detail: TopicDetail) {
         topic = detail
-        replies = detail.replies
-        conversation = Conversation(replies)
-        rows = conversation.rows(replies)
+        pages = [detail.replies]
+        arrange()
         page = 1
+    }
+
+    /// Rebuilds the threads without blocked users. Each page forms its own threads.
+    func arrange() {
+        let visible = pages.map { $0.filter { !AccountModel.shared.isBlocked($0.author) } }
+        replies = visible.flatMap { $0 }
+        conversation = Conversation(replies)
+        rows = visible.flatMap(conversation.rows)
+    }
+
+    // MARK: Actions
+
+    func thankTopic() async throws {
+        try await V2EXClient.shared.thank(topic: id)
+        topic?.access?.thanked = true
+    }
+
+    func thank(_ reply: Reply) async throws {
+        try await V2EXClient.shared.thank(reply: reply.id)
+        for page in pages.indices {
+            guard let index = pages[page].firstIndex(where: { $0.id == reply.id }) else { continue }
+            pages[page][index].thanked = true
+            pages[page][index].thanks += 1
+        }
+        arrange()
+    }
+
+    func toggleFavorite() async throws {
+        guard let access = topic?.access else { throw V2EXError.loginRequired }
+        topic?.access?.favorited = try await V2EXClient.shared.setFavorite(!access.favorited, topic: id)
     }
 }
 
@@ -74,6 +105,15 @@ struct TopicView: View {
     @State private var onlyOP = false
     @State private var showsActions = false
     @State private var focused: Reply?
+    @State private var selected: Reply?
+    @State private var draft: ReplyDraft?
+    @State private var thanking: Thanks?
+    @State private var problem: String?
+    @State private var notice: String?
+    @State private var busy = false
+    private let account = AccountModel.shared
+
+    private enum Thanks { case topic, reply(Reply) }
 
     init(id: Int) { _store = State(initialValue: TopicStore(id: id)) }
 
@@ -88,7 +128,7 @@ struct TopicView: View {
                     header(topic)
                     replyList(topic)
                 } else if let error = store.error {
-                    StatusView(title: error) { Task { await store.refresh() } }
+                    StatusView(title: error, signIn: store.needsSignIn) { Task { await store.refresh() } }
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 160)
                 }
@@ -108,13 +148,112 @@ struct TopicView: View {
                     .accessibilityLabel(tr("More"))
             }
         }
+        .safeAreaInset(edge: .bottom) { if store.topic != nil { actionBar } }
+        .onChange(of: account.account?.username) { Task { await store.refresh() } }
+        .onChange(of: account.blocked) { store.arrange() }
         .sheet(isPresented: $showsActions) {
-            TopicActions(id: store.id, title: store.topic?.title ?? "", onlyOP: $onlyOP)
-                .sheetStyle().presentationDetents([.height(330)])
+            TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "", onlyOP: $onlyOP) {
+                run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }
+            }
+            .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(6))])
         }
+        .sheet(item: $selected) { reply in
+            ReplyActions(reply: reply, hasThread: store.conversation.thread(of: reply).count > 1) { action in
+                selected = nil
+                switch action {
+                case .reply: signedIn { draft = ReplyDraft(topic: store.id, parent: reply) }
+                case .thank: signedIn { thanking = .reply(reply) }
+                case .conversation: focused = reply
+                case .block: block(reply.author)
+                }
+            }
+            .sheetStyle().presentationDetents([.height(ActionList.height(4))])
+        }
+        .sheet(item: $draft) { draft in
+            ReplyComposer(draft: draft) { show(tr("Reply sent")); Task { await store.refresh() } }
+                .environment(app).sheetStyle().presentationDetents([.medium, .large])
+        }
+        .alert(tr("Send thanks?"), isPresented: Binding { thanking != nil } set: { if !$0 { thanking = nil } }, presenting: thanking) { target in
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Send thanks")) {
+                run(tr("Thanks sent")) {
+                    switch target {
+                    case .topic: try await store.thankTopic()
+                    case .reply(let reply): try await store.thank(reply)
+                    }
+                }
+            }
+        } message: { _ in Text(tr("V2EX takes some of your coins for this, and it cannot be undone.")) }
+        .alert(tr("That did not work"), isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
+            Button(tr("OK")) {}
+        } message: { Text(problem ?? "") }
         .sheet(item: $focused) { reply in
             ConversationSheet(replies: store.conversation.thread(of: reply), focused: reply.id) { app.path.append($0) }
                 .sheetStyle().presentationDetents([.medium, .large])
+        }
+    }
+
+    private var actionBar: some View {
+        let access = store.topic?.access
+        return HStack(spacing: 10) {
+            Button { signedIn { draft = ReplyDraft(topic: store.id) } } label: {
+                Text(tr("Write a reply")).font(.app(15)).foregroundStyle(Color.soft)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 18)
+                    .contentShape(Capsule()).glassCapsule()
+            }
+            .buttonStyle(.plain)
+            if !account.isMe(store.topic?.author ?? "") {
+                RoundButton(icon: access?.thanked == true ? "heart.fill" : "heart",
+                            label: access?.thanked == true ? tr("Already thanked") : tr("Thank the author"),
+                            tint: access?.thanked == true ? .brand : .ink) { signedIn { thanking = .topic } }
+                    .disabled(access?.thanked == true || busy)
+            }
+            RoundButton(icon: access?.favorited == true ? "bookmark.fill" : "bookmark",
+                        label: access?.favorited == true ? tr("Remove from favorites") : tr("Add to favorites"),
+                        tint: access?.favorited == true ? .brand : .ink) {
+                signedIn { run(nil) { try await store.toggleFavorite() } }
+            }
+            .disabled(busy)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .overlay(alignment: .top) {
+            if let notice {
+                Text(notice).font(.app(14, .medium)).foregroundStyle(Color.ink)
+                    .padding(.horizontal, 16).padding(.vertical, 10).glassCapsule()
+                    .offset(y: -44).transition(.opacity)
+            }
+        }
+    }
+
+    private func signedIn(_ action: () -> Void) {
+        if account.account == nil { app.showsSignIn = true } else { action() }
+    }
+
+    private func block(_ name: String) {
+        account.block(name)
+        show(tr("Blocked \(name)"))
+    }
+
+    private func show(_ text: String) {
+        withAnimation { notice = text }
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if notice == text { withAnimation { notice = nil } }
+        }
+    }
+
+    private func run(_ success: String?, _ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await work()
+                Haptics.light()
+                if let success { show(success) }
+            } catch is CancellationError {
+            } catch V2EXError.loginRequired { app.showsSignIn = true
+            } catch { problem = error.localizedDescription }
         }
     }
 
@@ -163,11 +302,11 @@ struct TopicView: View {
             // Threads are incomplete when showing only the original poster, so list replies flat with quotes.
             ForEach(store.replies.filter(\.isOP)) { reply in
                 Rectangle().fill(Color.hairline).frame(height: 0.5)
-                ReplyRow(reply: reply, quoted: store.conversation.parent(of: reply)) { focused = reply }
+                ReplyRow(reply: reply, quoted: store.conversation.parent(of: reply), openThread: { focused = reply }, more: { selected = reply })
                     .padding(.vertical, 16)
             }
         } else {
-            ForEach(store.rows) { row in ThreadRowView(row: row) { focused = row.reply } }
+            ForEach(store.rows) { row in ThreadRowView(row: row, openThread: { focused = row.reply }, more: { selected = row.reply }) }
         }
         if store.moreFailed {
             StatusView(title: tr("Could not load more replies")) { Task { await store.loadMore() } }
@@ -182,6 +321,7 @@ struct TopicView: View {
 private struct ThreadRowView: View {
     let row: ThreadRow
     let openThread: () -> Void
+    let more: () -> Void
     private static let indent: CGFloat = 44
 
     var body: some View {
@@ -192,7 +332,7 @@ private struct ThreadRowView: View {
                      quoted: nested ? nil : row.parent,
                      // When replying to the first comment, the position already says so; do not repeat it.
                      target: nested && row.parent?.id != row.root?.id ? row.parent : nil,
-                     avatarSize: nested ? 24 : 32, openThread: openThread)
+                     avatarSize: nested ? 24 : 32, openThread: openThread, more: more)
                 .padding(.leading, nested ? Self.indent : 0)
                 .padding(.top, nested ? 10 : 16).padding(.bottom, row.continues ? 10 : 18)
                 .background {
@@ -234,6 +374,8 @@ struct ReplyRow: View {
     var target: Reply?
     var avatarSize: CGFloat = 32
     var openThread: () -> Void = {}
+    /// Opens the actions for this reply; nil hides the button.
+    var more: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .top, spacing: avatarSize < 32 ? 10 : 12) {
@@ -261,14 +403,22 @@ struct ReplyRow: View {
                     Spacer(minLength: 4)
                     if reply.thanks > 0 {
                         HStack(spacing: 3) {
-                            Image(systemName: "heart")
+                            Image(systemName: reply.thanked == true ? "heart.fill" : "heart")
                             Text("\(reply.thanks)").monospacedDigit()
                         }
-                        .font(.app(12)).foregroundStyle(Color.soft).fixedSize()
+                        .font(.app(12)).foregroundStyle(reply.thanked == true ? Color.brand : .soft).fixedSize()
                         .accessibilityElement().accessibilityLabel(tr("Thanked \(reply.thanks) times"))
                     }
                     Text("#\(reply.floor)").font(.app(12)).monospacedDigit().foregroundStyle(Color.soft).fixedSize()
                         .accessibilityLabel(tr("Floor \(reply.floor)"))
+                    if let more {
+                        Button(action: more) {
+                            Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.soft)
+                                .frame(width: 40, height: 40).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).padding(.vertical, -13).padding(.leading, -8).padding(.trailing, -12)
+                        .accessibilityLabel(tr("Actions for floor \(reply.floor)"))
+                    }
                 }
                 if let quoted {
                     Button(action: openThread) {
@@ -318,40 +468,66 @@ private struct ConversationSheet: View {
 private struct TopicActions: View {
     let id: Int
     let title: String
+    let author: String
     @Binding var onlyOP: Bool
+    let report: () -> Void
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    private let account = AccountModel.shared
     private var url: URL { URL(string: "https://www.v2ex.com/t/\(id)")! }
 
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(title: tr("More"))
-            VStack(spacing: 0) {
-                row("person", onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() }
-                divider
-                ShareLink(item: url, subject: Text(title)) { label("square.and.arrow.up", tr("Share")) }.buttonStyle(.plain)
-                divider
-                row("link", tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() }
-                divider
-                row("safari", tr("Open in browser")) { openURL(url); dismiss() }
-            }
-            .cardSurface().padding(.horizontal, 18)
+            ActionList(items: [
+                ActionItem(icon: "person", title: onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() },
+                ActionItem(icon: "square.and.arrow.up", title: tr("Share")) { share() },
+                ActionItem(icon: "link", title: tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() },
+                ActionItem(icon: "safari", title: tr("Open in browser")) { openURL(url); dismiss() }
+            ] + (account.isMe(author) || author.isEmpty ? [] : [
+                ActionItem(icon: "flag", title: tr("Report topic")) {
+                    dismiss()
+                    if account.account == nil { app.showsSignIn = true } else { report() }
+                },
+                ActionItem(icon: "nosign", title: tr("Block \(author)")) { dismiss(); account.block(author); app.path.removeLast() }
+            ]))
             Spacer(minLength: 0)
         }
     }
 
-    private var divider: some View {
-        Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 52)
-    }
-    private func row(_ icon: String, _ text: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { label(icon, text) }.buttonStyle(.plain)
-    }
-    private func label(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 17)).frame(width: 22)
-            Text(text).font(.app(16))
-            Spacer()
+    private func share() {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        dismiss()
+        // Present from the window once this sheet is gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }
+                .first?.rootViewController?.present(sheet, animated: true)
         }
-        .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+    }
+}
+
+private struct ReplyActions: View {
+    enum Action { case reply, thank, conversation, block }
+    let reply: Reply
+    let hasThread: Bool
+    let choose: (Action) -> Void
+    private let account = AccountModel.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: "#\(reply.floor) \(reply.author)")
+            ActionList(items: items)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var items: [ActionItem] {
+        var items = [ActionItem(icon: "arrowshape.turn.up.left", title: tr("Reply")) { choose(.reply) }]
+        let isMe = account.isMe(reply.author)
+        if !isMe, reply.thanked != true { items.append(ActionItem(icon: "heart", title: tr("Send thanks")) { choose(.thank) }) }
+        if hasThread { items.append(ActionItem(icon: "bubble.left.and.bubble.right", title: tr("View conversation")) { choose(.conversation) }) }
+        if !isMe { items.append(ActionItem(icon: "nosign", title: tr("Block \(reply.author)")) { choose(.block) }) }
+        return items
     }
 }

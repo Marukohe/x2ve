@@ -2,7 +2,7 @@
 
 - `X2VEKit/`: parsing, networking, caching and reply relations, with no interface code. Conventions are in `../spec/README.md`.
 - `X2VE/`: SwiftUI interface, iPhone only for now (iOS 17+).
-- `X2VEUITests/`: walks through the reading flows on the real network. On the iOS 27 simulator, typing in a field with autocorrection deadlocks, so turn it off for new fields.
+- `X2VEUITests/`: `ReadingTests` uses the real network. `AccountTests` signs in and acts only against `scripts/mock-v2ex.py`; never test actions on the real site. On the iOS 27 simulator, typing in a field with autocorrection deadlocks, so turn it off for new fields.
 
 The scripts sync the project to a Mac over ssh and build there, so it can be edited on any system. Name the Mac first, for example `export MAC_BUILD_HOST=mac`:
 

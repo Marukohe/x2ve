@@ -22,7 +22,9 @@ public struct Conversation: Sendable {
         var latestByAuthor: [String: Reply] = [:]
         var byFloor: [Int: Reply] = [:]
         for reply in ordered {
-            if let mention = Self.firstMention(in: reply.content.plainText) {
+            if let id = reply.parentID, byID[id] != nil {
+                parents[reply.id] = id
+            } else if let mention = Self.firstMention(in: reply.content.plainText) {
                 let name = mention.name.lowercased()
                 if let floor = mention.floor, let target = byFloor[floor], target.author.lowercased() == name {
                     parents[reply.id] = target.id

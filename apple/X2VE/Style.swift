@@ -76,6 +76,16 @@ extension View {
         }
     }
 
+    @ViewBuilder
+    func glassCapsule() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.hairline, lineWidth: 0.75))
+        }
+    }
+
     func cardSurface() -> some View {
         background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
@@ -88,13 +98,14 @@ extension View {
 struct RoundButton: View {
     let icon: String
     let label: String
+    var tint = Color.ink
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Color.ink)
+                .foregroundStyle(tint)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
                 .glassCircle()
@@ -133,13 +144,16 @@ struct MenuGlyph: View {
 
 struct StatusView: View {
     let title: String
+    /// Offers signing in instead of retrying.
+    var signIn = false
+    @Environment(AppModel.self) private var app: AppModel?
     var retry: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 14) {
             Text(title).font(.app(16)).foregroundStyle(Color.soft).multilineTextAlignment(.center)
             if let retry {
-                Button(tr("Retry"), action: retry)
+                Button(signIn ? tr("Sign in") : tr("Retry")) { if signIn, let app { app.showsSignIn = true } else { retry() } }
                     .font(.app(15, .medium)).foregroundStyle(Color.ink)
                     .padding(.horizontal, 18).padding(.vertical, 9)
                     .background(Color.subtle, in: Capsule())

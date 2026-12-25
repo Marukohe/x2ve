@@ -43,8 +43,30 @@ struct Sidebar: View {
             HStack {
                 RoundButton(icon: "gearshape", label: tr("Settings")) { app.showsSettings = true }
                 Spacer()
+                accountButton
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var accountButton: some View {
+        let model = AccountModel.shared
+        if let account = model.account {
+            Button { app.showsAccount = true } label: {
+                Avatar(url: account.avatar, size: 44)
+                    .overlay(alignment: .topTrailing) {
+                        if model.unread > 0 {
+                            Text(model.unread > 99 ? "99+" : "\(model.unread)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                                .background(Color(red: 0.18, green: 0.44, blue: 0.85), in: Capsule()).offset(x: 6, y: -6)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Account")).accessibilityValue(model.unread > 0 ? tr("\(model.unread) unread") : "")
+        } else {
+            RoundButton(icon: "person", label: tr("Sign in")) { app.showsSignIn = true }
         }
     }
 
