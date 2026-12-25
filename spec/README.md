@@ -70,6 +70,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - The reply field stays on the topic screen, on top of the keyboard. Opening it must not redraw the topic.
 - Choosing to answer a reply always ends with the keyboard up. The closing sheet can take the focus back, so check once it is gone and focus again.
 - Hide the keyboard before another screen covers the topic. On return, keep the draft and the reply being answered, but leave the keyboard down.
+- A topic page opens with the title, author and node the list already showed, and only the text below is a placeholder until it loads.
 - Never repeat an action automatically. If the connection breaks after sending, say that it may have gone through.
 - Always confirm before thanking: it spends coins and cannot be undone.
 - Blocking is local and works signed out. It hides a user's topics, replies and notifications.

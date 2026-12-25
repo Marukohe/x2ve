@@ -299,6 +299,20 @@ final class AccountTests: XCTestCase {
         }
     }
 
+    /// The heading is there before the page has loaded.
+    func testSlowTopic() async throws {
+        launch()
+        see("Mock topic")
+        _ = try await get("/reset?slow=1")
+        app.staticTexts["Mock topic"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("slow-1-loading")
+        XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["写回复"].exists)
+        see("Body of the topic")
+        shot("slow-2-loaded")
+    }
+
     func testMemberPage() async throws {
         launch()
         tap("ann 的主页")  // The avatar in the list, not the row

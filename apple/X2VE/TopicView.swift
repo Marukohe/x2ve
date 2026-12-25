@@ -1,6 +1,29 @@
 import SwiftUI
 import X2VEKit
 
+/// What a list already shows of a topic, so that its page has a heading before it has loaded.
+struct TopicHeading: Equatable {
+    var title: String
+    var author = ""
+    var avatar: URL?
+    var node: NodeRef?
+    var date: Date?
+
+    @MainActor private static var known: [Int: TopicHeading] = [:]
+    @MainActor static func of(_ id: Int) -> TopicHeading? { known[id] }
+
+    @MainActor static func remember(_ topics: [TopicSummary]) {
+        for topic in topics {
+            known[topic.id] = TopicHeading(title: topic.title, author: topic.author,
+                                           avatar: topic.avatar ?? MemberLink.avatars[topic.author], node: topic.node)
+        }
+    }
+    /// From places that only name the topic; a list knows more, so it wins.
+    @MainActor static func remember(_ id: Int, title: String, node: NodeRef? = nil) {
+        if known[id] == nil, !title.isEmpty { known[id] = TopicHeading(title: title, node: node) }
+    }
+}
+
 @MainActor @Observable
 final class TopicStore {
     let id: Int
@@ -25,11 +48,21 @@ final class TopicStore {
     /// Reaching this reply loads the next page, well before the end comes into view.
     var trigger: Int? { hasMore ? rows.dropLast(15).last?.id : nil }
 
-    init(id: Int) { self.id = id }
+    @ObservationIgnored private let early: TopicHeading?
+    var heading: TopicHeading? {
+        guard let topic else { return early }
+        return TopicHeading(title: topic.title, author: topic.author, avatar: topic.avatar, node: topic.node, date: topic.date)
+    }
+
+    init(id: Int) {
+        self.id = id
+        early = TopicHeading.of(id)
+    }
 
     /// A finished topic that never loads anything, for WarmUp.
     init(sample: TopicDetail) {
         id = sample.id
+        early = nil
         topic = sample
         replies = sample.replies
         conversation = Conversation(replies)
@@ -86,7 +119,8 @@ final class TopicStore {
         guard topic != detail || pages != [detail.replies] else { return }
         pages = [detail.replies]
         let result = await arranged(with: detail)
-        if topic != detail { topic = detail }
+        if topic == nil, early != nil { withAnimation(.easeOut(duration: 0.2)) { topic = detail } }
+        else if topic != detail { topic = detail }
         apply(result)
     }
 
@@ -193,15 +227,19 @@ struct TopicView: View {
     private var page: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if store.topic != nil, let error = store.error {
+                    Text(tr("\(error). Showing earlier content."))
+                        .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 12)
+                }
+                // The same view before and after loading, so the heading stays put while the rest appears below it.
+                if let heading = store.heading { header(heading).padding(.bottom, 16) }
                 if let topic = store.topic {
-                    if let error = store.error {
-                        Text(tr("\(error). Showing earlier content."))
-                            .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 12)
-                    }
-                    header(topic)
+                    content(topic).transition(.opacity)
                     replyList(topic)
                 } else if let error = store.error {
                     StatusView(title: error, signIn: store.needsSignIn) { Task { await store.refresh() } }
+                } else if store.heading != nil {
+                    TextPlaceholder()
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 160)
                 }
@@ -327,16 +365,19 @@ struct TopicView: View {
         }
     }
 
-    @ViewBuilder
-    private func header(_ topic: TopicDetail) -> some View {
+    private func header(_ topic: TopicHeading) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(topic.title).font(.app(24, .semibold)).lineSpacing(4).foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 10) {
-                MemberLink(name: topic.author, avatar: topic.avatar) {
-                    HStack(spacing: 10) {
-                        Avatar(url: topic.avatar, size: 32)
-                        Text(topic.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                if topic.author.isEmpty {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.subtle).frame(width: 32, height: 32)
+                } else {
+                    MemberLink(name: topic.author, avatar: topic.avatar) {
+                        HStack(spacing: 10) {
+                            Avatar(url: topic.avatar, size: 32)
+                            Text(topic.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                        }
                     }
                 }
                 Text(topic.date?.ago ?? "").font(.app(13)).foregroundStyle(Color.soft)
@@ -350,6 +391,11 @@ struct TopicView: View {
                     .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    private func content(_ topic: TopicDetail) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
             RichContent(blocks: topic.content, size: 17)
             ForEach(Array(topic.supplements.enumerated()), id: \.offset) { index, item in
                 VStack(alignment: .leading, spacing: 10) {
@@ -391,6 +437,28 @@ struct TopicView: View {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
                 .task(id: store.replies.count) { await store.loadMore() }
         }
+    }
+}
+
+/// Stands in for text that is on its way. Shows up only when the wait gets noticeable.
+private struct TextPlaceholder: View {
+    @State private var isVisible = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            ForEach([1, 0.94, 0.98, 0.6], id: \.self) { width in
+                Capsule().fill(Color.track).frame(height: 11).frame(maxWidth: .infinity)
+                    .scaleEffect(x: width, anchor: .leading)
+            }
+        }
+        .padding(.top, 6)
+        .phaseAnimator([1, 0.45]) { bars, opacity in bars.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.8) }
+        .opacity(isVisible ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(.easeOut(duration: 0.25)) { isVisible = true }
+        }
+        .accessibilityElement().accessibilityLabel(tr("Loading"))
     }
 }
 

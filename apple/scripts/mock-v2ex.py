@@ -3,7 +3,7 @@
 Hand-written after the site's public scripts and other clients, not captured from a signed-in page.
 Received actions are written to a file. GET /reset starts over.
 """
-import json, pathlib, re, struct, sys, zlib
+import json, pathlib, re, struct, sys, time, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -130,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
-        if path == "/reset": reset(); S["check"] = "check" in query; return self.send("ok")
+        if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; return self.send("ok")
         if path == "/_captcha": return self.send(png(), kind="image/png")
         if path == "/signin/human": S["check"] = False; return self.redirect("/signin")
         if path == "/log": return self.send(open(LOG).read())
@@ -138,6 +138,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/signin":  # Stands in for Cloudflare: something only the page itself can offer
             return self.send(page(False, '<a href="/signin/human">I am human</a>' if S["check"] else signin()))
         if path == "/2fa": return self.send(page(False, TWO_STEP))
+        if path.startswith("/t/") and S.get("slow"): time.sleep(4)
         if path == "/t/7": return self.send(page(me, topic(7, me)))
         if path == "/t/100": return self.send(long_topic(me, int(query.get("p", ["1"])[0])))
         if path == "/go/perf": return self.send(long_list(int(query["p"][0])))

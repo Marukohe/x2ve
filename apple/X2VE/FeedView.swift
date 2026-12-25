@@ -4,7 +4,10 @@ import X2VEKit
 @MainActor @Observable
 final class FeedStore {
     private(set) var topics: [TopicSummary] = [] {
-        didSet { ImageLoader.shared.prefetch(topics.map(\.avatar)) }
+        didSet {
+            ImageLoader.shared.prefetch(topics.map(\.avatar))
+            TopicHeading.remember(topics)
+        }
     }
     private(set) var loaded = false
     private(set) var error: String?

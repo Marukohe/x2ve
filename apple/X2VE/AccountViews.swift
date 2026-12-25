@@ -74,7 +74,9 @@ struct ActionList: View {
 
 @MainActor @Observable
 private final class NotificationStore {
-    private(set) var items: [AccountNotification] = []
+    private(set) var items: [AccountNotification] = [] {
+        didSet { for item in items { if let id = item.topicID { TopicHeading.remember(id, title: item.topicTitle) } } }
+    }
     private(set) var loaded = false
     private(set) var error: String?
     private(set) var needsSignIn = false

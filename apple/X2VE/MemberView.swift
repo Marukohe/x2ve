@@ -47,7 +47,9 @@ private final class MemberStore {
     private(set) var member: Member?
     private(set) var error: String?
     private(set) var needsSignIn = false
-    private(set) var replies: [MemberReply] = []
+    private(set) var replies: [MemberReply] = [] {
+        didSet { for reply in replies { TopicHeading.remember(reply.topicID, title: reply.topicTitle, node: reply.node) } }
+    }
     private(set) var repliesLoaded = false
     private(set) var repliesError: String?
     private(set) var hasMoreReplies = false
