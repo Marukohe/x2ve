@@ -68,6 +68,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - V2EX renders every reply as Markdown. Offer buttons for the common marks, continue lists on Enter, and turn smart quotes and dashes off. After `@name`, put a blank line before text that starts with a list, quote, heading or code block.
 - Preview with POST `/preview/markdown` and `text`, `reply=1`, `topic_content=1`: the same renderer, answering with HTML. A single `span.gray` is a refusal, not a preview.
 - The reply field stays on the topic screen, on top of the keyboard. Opening it must not redraw the topic.
+- Choosing to answer a reply always ends with the keyboard up. The closing sheet can take the focus back, so check once it is gone and focus again.
 - Hide the keyboard before another screen covers the topic. On return, keep the draft and the reply being answered, but leave the keyboard down.
 - Never repeat an action automatically. If the connection breaks after sending, say that it may have gone through.
 - Always confirm before thanking: it spends coins and cannot be undone.

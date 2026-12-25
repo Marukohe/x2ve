@@ -237,7 +237,7 @@ struct TopicView: View {
             }
             .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(6))])
         }
-        .sheet(item: $selected, onDismiss: { if reply.parent != nil { reply.focus() } }) { target in
+        .sheet(item: $selected) { target in
             ReplyActions(reply: target, hasThread: store.conversation.thread(of: target).count > 1) { action in
                 selected = nil
                 switch action {

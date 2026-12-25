@@ -17,6 +17,8 @@ final class ReplyState {
     fileprivate(set) var isFocused = false
     fileprivate(set) var height: CGFloat = 0
     @ObservationIgnored private var isPausing = false
+    /// Runs from choosing a reply to answer until the keyboard is there to stay.
+    @ObservationIgnored private var opening: Task<Void, Never>?
     /// Made when first shown: SwiftUI creates and drops many states that never get on screen.
     @ObservationIgnored private(set) lazy var editor: ReplyEditor = {
         let editor = ReplyEditor()
@@ -40,17 +42,56 @@ final class ReplyState {
         isPreviewing = false
         loadDraft()
         isActive = true
-        focus()
-        Task {
-            // Once the keyboard is up, show the reply being answered right above it.
-            try? await Task.sleep(for: .milliseconds(700))
+        #if DEBUG
+        // What a phone sometimes does while the sheet closes; the simulator never does it by itself.
+        if let delay = ProcessInfo.processInfo.environment["X2VE_LOSE_FOCUS"].flatMap(Int.init) {
+            Task { try? await Task.sleep(for: .milliseconds(delay)); editor.resignFirstResponder() }
+        }
+        #endif
+        opening?.cancel()
+        opening = Task {
+            // The sheet this came from is still closing and may take the focus back, so make sure the keyboard stays.
+            var steady = 0, missing = 0, retries = 0
+            for _ in 0..<30 where steady < 3 {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+                guard sheetIsGone else { continue }
+                if editor.hasKeyboard { steady += 1; missing = 0; continue }
+                steady = 0
+                missing += 1
+                // Lost focus can be taken back at once. With focus, the keyboard may just be slow, so give it time;
+                // with a hardware keyboard it never comes, so do not insist.
+                if !editor.isFirstResponder || (missing >= 6 && retries < 1) {
+                    if editor.isFirstResponder { retries += 1 }
+                    missing = 0
+                    bringUpKeyboard()
+                }
+            }
+            opening = nil
+            // Show the reply being answered right above the keyboard.
             if parent == reply { scroll?(reply.id) }
         }
+        focus()
+    }
+
+    private var sheetIsGone: Bool { editor.window?.rootViewController?.presentedViewController == nil }
+
+    private func bringUpKeyboard() {
+        // Focus without a keyboard is left over from behind the sheet; only a new focus brings the keyboard.
+        if editor.isFirstResponder { editor.resignFirstResponder() }
+        editor.becomeFirstResponder()
+    }
+
+    /// The user or another screen ended it, so stop insisting on the keyboard.
+    private func stopOpening() {
+        opening?.cancel()
+        opening = nil
     }
 
     func focus() { if !editor.isFirstResponder { editor.becomeFirstResponder() } }
 
     func close() {
+        stopOpening()
         withAnimation(.snappy(duration: 0.25)) {
             isActive = false
             isPreviewing = false
@@ -63,6 +104,7 @@ final class ReplyState {
     /// Hides the keyboard before another screen covers this one, keeping the draft and the reply being answered.
     /// Otherwise UIKit brings the keyboard back on return without SwiftUI noticing, and it covers the bar.
     func pause() {
+        stopOpening()
         guard editor.isFirstResponder else { return }
         isPausing = true
         editor.resignFirstResponder()
@@ -74,7 +116,7 @@ final class ReplyState {
             isFocused = focused
             if focused { isActive = true }
             // Hiding the keyboard closes an empty bar, all in one movement.
-            else if isEmpty, !isSending, error == nil, !(isPausing && parent != nil) {
+            else if opening == nil, isEmpty, !isSending, error == nil, !(isPausing && parent != nil) {
                 isActive = false
                 if parent != nil { parent = nil; loadDraft() }
             }
@@ -263,6 +305,9 @@ private struct ReplyEditorView: UIViewRepresentable {
 final class ReplyEditor: UITextView, UITextViewDelegate {
     fileprivate weak var state: ReplyState?
     private var measuredWidth: CGFloat = 0
+    /// Whether the keyboard is really on screen. Focus alone does not say so.
+    var hasKeyboard: Bool { isFirstResponder && isKeyboardUp }
+    private var isKeyboardUp = false
     var lineHeight: CGFloat { ceil(font?.lineHeight ?? 21) }
 
     init() {
@@ -281,7 +326,12 @@ final class ReplyEditor: UITextView, UITextViewDelegate {
         if ProcessInfo.processInfo.environment["X2VE_HOST"] != nil { autocorrectionType = .no }
         #endif
         updateFont()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardShows), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardHides), name: UIResponder.keyboardWillHideNotification, object: nil)
     }
+    @objc private func keyboardShows() { isKeyboardUp = true }
+    @objc private func keyboardHides() { isKeyboardUp = false }
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 

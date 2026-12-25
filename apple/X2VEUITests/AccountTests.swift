@@ -274,6 +274,31 @@ final class AccountTests: XCTestCase {
         write("7-dragged")
     }
 
+    /// Answering a floor must bring up the keyboard even if the system takes the focus away while the sheet closes.
+    func testAnswerKeepsKeyboard() async throws {
+        for delay in ["0", "350", "700"] {
+            app.launchEnvironment["X2VE_LOSE_FOCUS"] = delay
+            launch("t/7")
+            see("Body of the topic")
+            if app.buttons["写回复"].exists {
+                tap("写回复")
+                signIn()
+                waitForSheetToClose()
+            }
+            tap("第 2 楼的操作")
+            app.buttons["回复"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shot("answer-\(delay)")
+            XCTAssertTrue(app.keyboards.firstMatch.exists, delay)
+            see("#2 bob")
+            // Once open, closing it by hand must stick.
+            app.buttons["关闭"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, delay)
+            _ = try await get("/reset")
+        }
+    }
+
     func testMemberPage() async throws {
         launch()
         tap("ann 的主页")  // The avatar in the list, not the row
