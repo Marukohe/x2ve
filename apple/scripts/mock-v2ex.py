@@ -4,7 +4,7 @@ Hand-written after the site's public scripts and other clients, not captured fro
 Received actions are written to a file. GET /reset starts over.
 """
 import json, pathlib, re, struct, sys, time, zlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 LOG = sys.argv[1]
@@ -106,6 +106,8 @@ def png(width=280, height=80):
             + chunk(b"IDAT", zlib.compress((b"\0" + row) * height)) + chunk(b"IEND", b""))
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # Keeps connections open like the real site
+
     def send(self, body, status=200, headers=(), kind="text/html"):
         data = body if isinstance(body, bytes) else body.encode()
         self.send_response(status)
@@ -202,4 +204,4 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
 
 reset()
-HTTPServer(("127.0.0.1", 8378), Handler).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", 8378), Handler).serve_forever()
