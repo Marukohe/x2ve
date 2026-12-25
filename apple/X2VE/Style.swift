@@ -113,7 +113,7 @@ struct SheetHeader: View {
             Text(title).font(.app(17, .semibold)).foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                RoundButton(icon: "xmark", label: "关闭") { dismiss() }
+                RoundButton(icon: "xmark", label: tr("Close")) { dismiss() }
                 Spacer()
             }
         }
@@ -139,7 +139,7 @@ struct StatusView: View {
         VStack(spacing: 14) {
             Text(title).font(.app(16)).foregroundStyle(Color.soft).multilineTextAlignment(.center)
             if let retry {
-                Button("重试", action: retry)
+                Button(tr("Retry"), action: retry)
                     .font(.app(15, .medium)).foregroundStyle(Color.ink)
                     .padding(.horizontal, 18).padding(.vertical, 9)
                     .background(Color.subtle, in: Capsule())
@@ -154,10 +154,10 @@ extension Date {
     var ago: String {
         let seconds = Date().timeIntervalSince(self)
         switch seconds {
-        case ..<60: return "刚刚"
-        case ..<3600: return "\(Int(seconds / 60)) 分钟前"
-        case ..<86400: return "\(Int(seconds / 3600)) 小时前"
-        case ..<(30 * 86400): return "\(Int(seconds / 86400)) 天前"
+        case ..<60: return tr("Just now")
+        case ..<3600: return tr("\(Int(seconds / 60)) min ago")
+        case ..<86400: return tr("\(Int(seconds / 3600)) hr ago")
+        case ..<(30 * 86400): return tr("\(Int(seconds / 86400)) days ago")
         default: return formatted(.iso8601.year().month().day())
         }
     }

@@ -10,9 +10,9 @@ enum Appearance: String, CaseIterable {
     case system, light, dark
     var title: String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "深色"
+        case .system: tr("System")
+        case .light: tr("Light")
+        case .dark: tr("Dark")
         }
     }
     var style: UIUserInterfaceStyle {
@@ -27,7 +27,7 @@ enum Appearance: String, CaseIterable {
 @MainActor @Observable
 final class Settings {
     static let shared = Settings()
-    static let textScales: [(title: String, value: Double)] = [("小", 0.92), ("标准", 1), ("大", 1.1), ("特大", 1.22)]
+    static var textScales: [(title: String, value: Double)] { [(tr("Small"), 0.92), (tr("Default"), 1), (tr("Large"), 1.1), (tr("X-Large"), 1.22)] }
     private let defaults = UserDefaults.standard
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }

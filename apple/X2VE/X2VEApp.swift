@@ -57,7 +57,7 @@ private struct MainStack: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { app.drawerOpen = true } label: { MenuGlyph() }
-                            .accessibilityLabel("打开侧栏")
+                            .accessibilityLabel(tr("Open sidebar"))
                     }
                 }
                 .navigationDestination(for: Route.self) { route in

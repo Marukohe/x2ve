@@ -18,10 +18,10 @@ struct NodesSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "全部节点")
+            SheetHeader(title: tr("All nodes"))
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.soft)
-                TextField("搜索节点", text: $query).font(.app(16))
+                TextField(tr("Search nodes"), text: $query).font(.app(16))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             .padding(.horizontal, 14).frame(minHeight: 44).background(Color.card, in: Capsule())
@@ -32,7 +32,7 @@ struct NodesSheet: View {
                     if let error { StatusView(title: error) { Task { await load() } } }
                     else { ProgressView().padding(.vertical, 120) }
                 } else if results.isEmpty {
-                    StatusView(title: "没有找到这个节点")
+                    StatusView(title: tr("No matching node"))
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(results) { node in row(node) }
@@ -61,7 +61,7 @@ struct NodesSheet: View {
                     .font(.system(size: 15)).foregroundStyle(app.isPinned(node.ref) ? Color.brand : Color.soft)
                     .frame(width: 48, height: 50).contentShape(Rectangle())
             }
-            .accessibilityLabel(app.isPinned(node.ref) ? "从侧栏移除\(node.title)" : "把\(node.title)固定到侧栏")
+            .accessibilityLabel(app.isPinned(node.ref) ? tr("Remove \(node.title) from sidebar") : tr("Pin \(node.title) to sidebar"))
         }
         .buttonStyle(.plain)
     }
@@ -79,24 +79,31 @@ struct SettingsSheet: View {
 
     var body: some View {
         @Bindable var settings = Settings.shared
+        @Bindable var localization = Localization.shared
         VStack(spacing: 0) {
-            SheetHeader(title: "设置")
+            SheetHeader(title: tr("Settings"))
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("外观")
+                        Text(tr("Appearance"))
                         Pills(options: Appearance.allCases.map { ($0.title, $0) }, selection: $settings.appearance)
                     }
                     .padding(16).cardSurface()
 
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("字号")
+                        Text(tr("Language"))
+                        Pills(options: Language.allCases.map { ($0.title, $0) }, selection: $localization.choice)
+                    }
+                    .padding(16).cardSurface()
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(tr("Text size"))
                         Pills(options: Settings.textScales.map { ($0.title, $0.value) }, selection: $settings.textScale)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16).cardSurface()
 
                     VStack(spacing: 0) {
-                        Toggle("触感反馈", isOn: $settings.haptics).tint(.brand)
+                        Toggle(tr("Haptics"), isOn: $settings.haptics).tint(.brand)
                             .padding(.horizontal, 16).frame(minHeight: 54)
                         Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16)
                         Button {
@@ -105,9 +112,9 @@ struct SettingsSheet: View {
                             cleared = true
                         } label: {
                             HStack {
-                                Text("清除离线内容")
+                                Text(tr("Clear offline content"))
                                 Spacer()
-                                if cleared { Text("已清除").foregroundStyle(Color.soft) }
+                                if cleared { Text(tr("Cleared")).foregroundStyle(Color.soft) }
                             }
                             .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                         }
@@ -133,6 +140,7 @@ private struct Pills<Value: Equatable>: View {
                 let isSelected = option.value == selection
                 Button { Haptics.selection(); selection = option.value } label: {
                     Text(option.title).font(.app(14, isSelected ? .semibold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background(isSelected ? Color.selected : .clear, in: Capsule())
                         .contentShape(Capsule())

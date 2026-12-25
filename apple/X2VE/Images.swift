@@ -141,13 +141,13 @@ struct ContentImage: View {
                         .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, 460), alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: image.size.width > 80 ? 12 : 0, style: .continuous))
                 }
-                .buttonStyle(.plain).accessibilityLabel("图片")
+                .buttonStyle(.plain).accessibilityLabel(tr("Image"))
             } else {
                 Button { failed = false; attempt += 1 } label: {
                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.subtle)
                         .frame(height: failed ? 64 : 200)
                         .overlay {
-                            if failed { Text("图片没有加载出来，点按重试").font(.app(13)).foregroundStyle(Color.soft) }
+                            if failed { Text(tr("Image failed to load. Tap to retry.")).font(.app(13)).foregroundStyle(Color.soft) }
                         }
                 }
                 .buttonStyle(.plain).disabled(!failed)
@@ -171,19 +171,19 @@ struct ImageViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let image { ZoomView(image: image).ignoresSafeArea() }
-            else if failed { Text("图片没有加载出来").foregroundStyle(.white.opacity(0.7)) }
+            else if failed { Text(tr("Image failed to load")).foregroundStyle(.white.opacity(0.7)) }
             else { ProgressView().tint(.white) }
         }
         .overlay(alignment: .top) {
             HStack {
-                RoundButton(icon: "xmark", label: "关闭") { dismiss() }
+                RoundButton(icon: "xmark", label: tr("Close")) { dismiss() }
                 Spacer()
                 if let image {
-                    ShareLink(item: Image(uiImage: image), preview: SharePreview("图片")) {
+                    ShareLink(item: Image(uiImage: image), preview: SharePreview(tr("Image"))) {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .medium))
                             .foregroundStyle(Color.ink).frame(width: 44, height: 44).glassCircle()
                     }
-                    .accessibilityLabel("分享图片")
+                    .accessibilityLabel(tr("Share image"))
                 }
             }
             .padding(.horizontal, 18).padding(.top, 8)

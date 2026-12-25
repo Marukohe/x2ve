@@ -9,7 +9,7 @@ struct Sidebar: View {
             HStack {
                 Text("x2ve").font(.app(24, .semibold)).foregroundStyle(Color.ink)
                 Spacer()
-                RoundButton(icon: "magnifyingglass", label: "查找节点") { app.showsNodes = true }
+                RoundButton(icon: "magnifyingglass", label: tr("Find a node")) { app.showsNodes = true }
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
 
@@ -26,7 +26,7 @@ struct Sidebar: View {
                     }
                     Button { app.showsNodes = true } label: {
                         HStack(spacing: 6) {
-                            Text("全部节点")
+                            Text(tr("All nodes"))
                             Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
                         }
                         .font(.app(15)).foregroundStyle(Color.soft)
@@ -41,7 +41,7 @@ struct Sidebar: View {
             .scrollIndicators(.hidden)
 
             HStack {
-                RoundButton(icon: "gearshape", label: "设置") { app.showsSettings = true }
+                RoundButton(icon: "gearshape", label: tr("Settings")) { app.showsSettings = true }
                 Spacer()
             }
             .padding(.horizontal, 20).padding(.vertical, 8)

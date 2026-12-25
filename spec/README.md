@@ -50,7 +50,9 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - Grey-white background, one accent color, no heavy shadows; layers are separated by brightness. Colors are in `tokens.json`.
 - The sidebar is a single-line list. The first screen shows only what is needed; the rest goes into bottom sheets.
 - No system dropdown menus. Sheets have a round close button at the top left and a centered title.
-- Icons use one consistent thin-line style. Do not mix English wording into the Chinese interface.
+- Icons use one consistent thin-line style. Do not mix languages within one interface.
+- The interface comes in Simplified Chinese, Traditional Chinese and English. It follows the system by default and falls back to English for unsupported system languages. Switching in settings takes effect at once.
+- Only the interface is translated. Topics, replies and node names are shown as written on V2EX.
 - Titles of topics already read are dimmed.
 - Body text is 17 with generous line spacing; metadata is 13 in secondary grey only.
 

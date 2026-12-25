@@ -23,14 +23,16 @@ public indirect enum Block: Equatable, Hashable, Sendable {
 
 extension [Block] {
     /// For quote previews and finding @mentions; carries no formatting.
-    public var plainText: String {
+    public var plainText: String { plainText(image: "[image]") }
+
+    public func plainText(image: String) -> String {
         map { block in
             switch block {
             case .paragraph(let spans), .heading(_, let spans): spans.map(\.text).joined()
-            case .quote(let blocks): blocks.plainText
-            case .list(_, let items): items.map(\.plainText).joined(separator: "\n")
+            case .quote(let blocks): blocks.plainText(image: image)
+            case .list(_, let items): items.map { $0.plainText(image: image) }.joined(separator: "\n")
             case .code(let text): text
-            case .image: "[图片]"
+            case .image: image
             case .table(let rows): rows.map { $0.map { $0.map(\.text).joined() }.joined(separator: " ") }.joined(separator: "\n")
             case .divider: ""
             }

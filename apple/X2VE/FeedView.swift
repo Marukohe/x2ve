@@ -56,7 +56,7 @@ struct FeedView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 if let error = store.error, !store.topics.isEmpty {
-                    Text("\(error)，当前是上次的内容")
+                    Text(tr("\(error). Showing earlier content."))
                         .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
                 }
                 ForEach(store.topics) { topic in
@@ -70,7 +70,7 @@ struct FeedView: View {
                     if let error = store.error {
                         StatusView(title: error) { Task { await store.refresh(feed) } }
                     } else if store.loaded {
-                        StatusView(title: "这里还没有主题")
+                        StatusView(title: tr("No topics here yet"))
                     } else {
                         ProgressView().padding(.vertical, 160)
                     }
@@ -93,7 +93,7 @@ struct FeedView: View {
                         Image(systemName: app.isPinned(node) ? "star.fill" : "star")
                             .foregroundStyle(app.isPinned(node) ? Color.brand : Color.ink)
                     }
-                    .accessibilityLabel(app.isPinned(node) ? "从侧栏移除" : "固定到侧栏")
+                    .accessibilityLabel(app.isPinned(node) ? tr("Remove from sidebar") : tr("Pin to sidebar"))
                 }
             }
         }
@@ -130,7 +130,7 @@ private struct TopicRow: View {
                 Text("\(topic.replies)")
                     .font(.app(13, .medium)).monospacedDigit().foregroundStyle(Color.soft)
                     .padding(.top, 3)
-                    .accessibilityLabel("\(topic.replies) 条回复")
+                    .accessibilityLabel(tr("\(topic.replies) replies"))
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 14)

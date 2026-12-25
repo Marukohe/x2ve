@@ -82,7 +82,7 @@ struct TopicView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let topic = store.topic {
                     if let error = store.error {
-                        Text("\(error)，当前是上次的内容")
+                        Text(tr("\(error). Showing earlier content."))
                             .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 12)
                     }
                     header(topic)
@@ -105,7 +105,7 @@ struct TopicView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsActions = true } label: { Image(systemName: "ellipsis").foregroundStyle(Color.ink) }
-                    .accessibilityLabel("更多")
+                    .accessibilityLabel(tr("More"))
             }
         }
         .sheet(isPresented: $showsActions) {
@@ -140,7 +140,7 @@ struct TopicView: View {
             RichContent(blocks: topic.content, size: 17)
             ForEach(Array(topic.supplements.enumerated()), id: \.offset) { index, item in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("附言 \(index + 1) · \(item.date?.ago ?? "")").font(.app(13)).foregroundStyle(Color.soft)
+                    Text(tr("Supplement \(index + 1)") + " · " + (item.date?.ago ?? "")).font(.app(13)).foregroundStyle(Color.soft)
                     RichContent(blocks: item.content, size: 16)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -153,9 +153,9 @@ struct TopicView: View {
     @ViewBuilder
     private func replyList(_ topic: TopicDetail) -> some View {
         HStack {
-            Text(topic.replyCount > 0 ? "\(topic.replyCount) 条回复" : "还没有回复")
+            Text(topic.replyCount > 0 ? tr("\(topic.replyCount) replies") : tr("No replies yet"))
             Spacer()
-            if onlyOP { Button("只看楼主 ×") { onlyOP = false }.buttonStyle(.plain).foregroundStyle(Color.brand) }
+            if onlyOP { Button(tr("OP only ×")) { onlyOP = false }.buttonStyle(.plain).foregroundStyle(Color.brand) }
         }
         .font(.app(13)).foregroundStyle(Color.soft).padding(.bottom, 4)
 
@@ -170,7 +170,7 @@ struct TopicView: View {
             ForEach(store.rows) { row in ThreadRowView(row: row) { focused = row.reply } }
         }
         if store.moreFailed {
-            StatusView(title: "后面的回复没有加载出来") { Task { await store.loadMore() } }
+            StatusView(title: tr("Could not load more replies")) { Task { await store.loadMore() } }
         } else if store.hasMore {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
                 .task(id: store.replies.count) { await store.loadMore() }
@@ -242,7 +242,7 @@ struct ReplyRow: View {
                 HStack(spacing: 7) {
                     Text(reply.author).font(.app(14, .medium)).foregroundStyle(Color.ink).lineLimit(1)
                     if reply.isOP {
-                        Text("楼主").font(.app(12, .medium)).foregroundStyle(Color.brand).fixedSize()
+                        Text(tr("OP")).font(.app(12, .medium)).foregroundStyle(Color.brand).fixedSize()
                     }
                     if let target {
                         Button(action: openThread) {
@@ -254,8 +254,8 @@ struct ReplyRow: View {
                             .padding(.vertical, 12).padding(.horizontal, 6).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).padding(.vertical, -12).padding(.horizontal, -6)
-                        .accessibilityLabel("回复第 \(target.floor) 楼 \(target.author)")
-                        .accessibilityHint("查看对话").accessibilityIdentifier("parent")
+                        .accessibilityLabel(tr("Reply to floor \(target.floor), \(target.author)"))
+                        .accessibilityHint(tr("View conversation")).accessibilityIdentifier("parent")
                     }
                     Text(reply.date?.ago ?? "").font(.app(12)).foregroundStyle(Color.soft).fixedSize()
                     Spacer(minLength: 4)
@@ -265,21 +265,21 @@ struct ReplyRow: View {
                             Text("\(reply.thanks)").monospacedDigit()
                         }
                         .font(.app(12)).foregroundStyle(Color.soft).fixedSize()
-                        .accessibilityElement().accessibilityLabel("\(reply.thanks) 次感谢")
+                        .accessibilityElement().accessibilityLabel(tr("Thanked \(reply.thanks) times"))
                     }
                     Text("#\(reply.floor)").font(.app(12)).monospacedDigit().foregroundStyle(Color.soft).fixedSize()
-                        .accessibilityLabel("第 \(reply.floor) 楼")
+                        .accessibilityLabel(tr("Floor \(reply.floor)"))
                 }
                 if let quoted {
                     Button(action: openThread) {
-                        Text("#\(quoted.floor) \(quoted.author)：\(quoted.content.plainText.replacingOccurrences(of: "\n", with: " "))")
+                        Text(tr("#\(quoted.floor) \(quoted.author): \(quoted.content.plainText(image: tr("[image]")).replacingOccurrences(of: "\n", with: " "))"))
                             .font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
                             .padding(.horizontal, 11).padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.subtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("查看对话").accessibilityIdentifier("parent")
+                    .accessibilityHint(tr("View conversation")).accessibilityIdentifier("parent")
                 }
                 RichContent(blocks: reply.content, size: 16)
             }
@@ -295,7 +295,7 @@ private struct ConversationSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "对话")
+            SheetHeader(title: tr("Conversation"))
             ScrollView {
                 LazyVStack(spacing: 10) {
                     ForEach(replies) { reply in
@@ -325,15 +325,15 @@ private struct TopicActions: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "更多")
+            SheetHeader(title: tr("More"))
             VStack(spacing: 0) {
-                row("person", onlyOP ? "查看全部回复" : "只看楼主") { onlyOP.toggle(); dismiss() }
+                row("person", onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() }
                 divider
-                ShareLink(item: url, subject: Text(title)) { label("square.and.arrow.up", "分享") }.buttonStyle(.plain)
+                ShareLink(item: url, subject: Text(title)) { label("square.and.arrow.up", tr("Share")) }.buttonStyle(.plain)
                 divider
-                row("link", "复制链接") { UIPasteboard.general.url = url; Haptics.light(); dismiss() }
+                row("link", tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() }
                 divider
-                row("safari", "在浏览器中打开") { openURL(url); dismiss() }
+                row("safari", tr("Open in browser")) { openURL(url); dismiss() }
             }
             .cardSurface().padding(.horizontal, 18)
             Spacer(minLength: 0)

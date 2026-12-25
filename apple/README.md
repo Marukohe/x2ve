@@ -12,4 +12,6 @@ scripts/remote.sh 'apple/scripts/uitest.sh dark'                         # UI te
 scripts/remote.sh 'apple/scripts/shots.sh "iPhone 17" light home t/123'  # Screenshots of given screens
 ```
 
+Interface text lives in `X2VE/Localizable.xcstrings`, keyed by the English text and read through `tr()`. `scripts/check-strings.py` reports missing, unused or mismatched strings.
+
 Samples are in `../spec/fixtures`. When the site changes, update the html by hand and never commit a captured page, which holds other people's posts. Then rewrite the expected files with `UPDATE_FIXTURES=1 swift test`, then review them by hand.

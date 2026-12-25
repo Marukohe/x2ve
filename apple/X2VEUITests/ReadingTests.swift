@@ -9,7 +9,7 @@ final class ReadingTests: XCTestCase {
 
     private func launch(_ route: String? = nil) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
-        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system"]
+        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
     }
 
@@ -118,7 +118,7 @@ final class ReadingTests: XCTestCase {
         launch("settings")
         XCTAssertTrue(app.buttons["深色"].waitForExistence(timeout: 10))
         for (name, isDark) in [("深色", true), ("跟随系统", false), ("深色", true), ("浅色", false)] {
-            app.buttons[name].tap()
+            app.buttons.matching(identifier: name).firstMatch.tap()  // Language has a "System" option too, further down
             sleep(1)
             shot("appearance-\(name)")
             XCTAssertEqual(sheetBrightness() < 0.5, isDark, name)
@@ -133,6 +133,47 @@ final class ReadingTests: XCTestCase {
         CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return CGFloat(pixel[0]) / 255
+    }
+
+    /// Switching the language takes effect at once and survives a relaunch.
+    func testSwitchLanguage() {
+        launch("settings")
+        XCTAssertTrue(app.staticTexts["外观"].waitForExistence(timeout: 10))
+        app.buttons["English"].tap()
+        XCTAssertTrue(app.staticTexts["Appearance"].waitForExistence(timeout: 3))
+        shot("language-settings-en")
+        app.buttons["Close"].tap()
+        app.buttons["Open sidebar"].tap()
+        XCTAssertTrue(app.buttons["Jobs"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("language-sidebar-en")
+        app.buttons["Settings"].tap()
+        app.buttons["繁體中文"].tap()
+        XCTAssertTrue(app.staticTexts["外觀"].waitForExistence(timeout: 3))
+        shot("language-settings-hant")
+
+        app.terminate()
+        launch("t/1267226")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '則回覆'")).firstMatch.waitForExistence(timeout: 20))
+        sleep(1)
+        shot("language-topic-hant")
+
+        app.terminate()
+        launch("settings")
+        app.buttons["English"].tap()
+        app.terminate()
+        launch("t/1267226")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' replies'")).firstMatch.waitForExistence(timeout: 20))
+        app.swipeUp(velocity: .slow)
+        sleep(1)
+        shot("language-topic-en")
+
+        // Back to following the system, which the launch arguments set to Simplified Chinese.
+        app.terminate()
+        launch("settings")
+        // Appearance has a "System" option too; the language one comes second.
+        app.buttons.matching(identifier: "System").element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["外观"].waitForExistence(timeout: 3))
     }
 
     func testPinNode() {
