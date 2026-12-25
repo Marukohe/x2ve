@@ -184,12 +184,14 @@ struct SignInSheet: View {
         model.step == .code ? !code.isEmpty : !name.isEmpty && !password.isEmpty && (model.captcha == nil || !captcha.isEmpty)
     }
 
-    /// Fits the form, so the sheet sits at the bottom within reach. It stays the same while loading to avoid jumping.
-    private var height: CGFloat { model.problem == nil ? 396 : 430 }
+    /// Measured, so the sheet fits the form at any text size and has nothing to scroll. Kept while loading to avoid jumping.
+    @State private var headerHeight: CGFloat = 70
+    @State private var formHeight: CGFloat = 340
 
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(title: tr("Sign in to V2EX"))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             if model.step == .page {
                 note(model.prefersPage ? tr("This is V2EX's own page. Google sign-in does not work inside apps.")
                      : tr("V2EX needs you to finish this step on its page. The form comes back afterwards."))
@@ -203,7 +205,7 @@ struct SignInSheet: View {
                 }
             }
         }
-        .presentationDetents([model.step == .page ? .large : .height(height)])
+        .presentationDetents([model.step == .page ? .large : .height(ceil(headerHeight + formHeight) + 1)])
         .onAppear { model.start() }
         .onChange(of: model.isDone) { Haptics.light(); dismiss() }
         .onChange(of: model.step) { _, step in
@@ -225,7 +227,9 @@ struct SignInSheet: View {
             }
             .padding(.top, 110)
         case .failed(let message): StatusView(title: message) { model.start() }
-        case .form, .code: ScrollView { form }.scrollDismissesKeyboard(.interactively)
+        case .form, .code:
+            ScrollView { form.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 } }
+                .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         case .page: EmptyView()
         }
     }
@@ -273,7 +277,7 @@ struct SignInSheet: View {
             }
             .font(.app(14)).foregroundStyle(Color.brand).buttonStyle(.plain).frame(minHeight: 44).padding(.horizontal, 4)
         }
-        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
+        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 8)
     }
 
     private var line: some View { Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16) }

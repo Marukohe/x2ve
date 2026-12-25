@@ -46,6 +46,11 @@ final class AccountTests: XCTestCase {
         let fields = [app.textFields["用户名"], app.secureTextFields["密码"], app.textFields["图中的验证码"]]
         XCTAssertTrue(fields[0].waitForExistence(timeout: 20))
         shot("form")
+        // Everything fits, so swiping up must not move the form.
+        let top = fields[0].frame.minY
+        app.buttons["submit-signin"].swipeUp()
+        XCTAssertEqual(fields[0].frame.minY, top, accuracy: 1)
+        shot("swiped")
         for (field, text) in zip(fields, [name, password, "abcd"]) {
             field.tap()
             // Secure fields clear themselves when edited again; the name stays after a failed attempt.
