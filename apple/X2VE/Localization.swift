@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import X2VEKit
 
@@ -66,13 +67,52 @@ final class Localization: @unchecked Sendable {  // Written only on the main thr
         choice == .system ? Language.match(UserDefaults.standard.stringArray(forKey: key) ?? Locale.preferredLanguages) : choice
     }
 
-    fileprivate func string(_ value: String.LocalizationValue) -> String {
-        String(localized: value, bundle: Self.bundles[active] ?? .main, locale: Locale(identifier: active.rawValue))
+    /// Finished texts. Lists ask for the same few on every row, and a lookup in the bundle is slow.
+    private let finished = OSAllocatedUnfairLock(initialState: [Language: [Phrase: String]]())
+
+    fileprivate func string(_ phrase: Phrase) -> String {
+        let language = active
+        if let text = finished.withLock({ $0[language]?[phrase] }) { return text }
+        let text = String(localized: phrase.value, bundle: Self.bundles[language] ?? .main, locale: Locale(identifier: language.rawValue))
+        finished.withLock {
+            if $0[language, default: [:]].count >= 2000 { $0[language] = nil }
+            $0[language, default: [:]][phrase] = text
+        }
+        return text
+    }
+}
+
+/// An interface text and the values in it. Unlike String.LocalizationValue it can be looked up in a dictionary.
+struct Phrase: Hashable, Sendable, ExpressibleByStringInterpolation {
+    fileprivate enum Part: Hashable, Sendable { case literal(String), number(Int), text(String) }
+
+    struct StringInterpolation: StringInterpolationProtocol {
+        fileprivate var parts: [Part] = []
+        init(literalCapacity: Int, interpolationCount: Int) { parts.reserveCapacity(interpolationCount * 2 + 1) }
+        mutating func appendLiteral(_ literal: String) { if !literal.isEmpty { parts.append(.literal(literal)) } }
+        mutating func appendInterpolation(_ number: Int) { parts.append(.number(number)) }
+        mutating func appendInterpolation(_ text: String) { parts.append(.text(text)) }
+    }
+
+    private let parts: [Part]
+    init(stringLiteral value: String) { parts = [.literal(value)] }
+    init(stringInterpolation: StringInterpolation) { parts = stringInterpolation.parts }
+
+    fileprivate var value: String.LocalizationValue {
+        var result = String.LocalizationValue.StringInterpolation(literalCapacity: 40, interpolationCount: parts.count)
+        for part in parts {
+            switch part {
+            case .literal(let text): result.appendLiteral(text)
+            case .number(let number): result.appendInterpolation(number)
+            case .text(let text): result.appendInterpolation(text)
+            }
+        }
+        return String.LocalizationValue(stringInterpolation: result)
     }
 }
 
 /// Looks up interface text in Localizable.xcstrings. Keys are the English text.
-func tr(_ value: String.LocalizationValue) -> String { Localization.shared.string(value) }
+func tr(_ phrase: Phrase) -> String { Localization.shared.string(phrase) }
 
 extension HomeTab {
     var title: String {

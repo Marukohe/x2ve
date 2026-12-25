@@ -1,7 +1,7 @@
 import Foundation
 
 /// One row in the reply list.
-public struct ThreadRow: Identifiable, Sendable {
+public struct ThreadRow: Identifiable, Equatable, Sendable {
     public let reply: Reply
     public let parent: Reply?
     /// The first comment of the thread; nil if this row is the first comment.
@@ -72,7 +72,7 @@ public struct Conversation: Sendable {
     }
 
     static func firstMention(in text: String) -> (name: String, floor: Int?)? {
-        guard let match = text.firstMatch(of: #/@([A-Za-z0-9_\-.]+)(?:\s*#(\d+))?/#) else { return nil }
+        guard text.utf8.contains(UInt8(ascii: "@")), let match = text.firstMatch(of: #/@([A-Za-z0-9_\-.]+)(?:\s*#(\d+))?/#) else { return nil }
         return (String(match.1), match.2.flatMap { Int($0) })
     }
 }

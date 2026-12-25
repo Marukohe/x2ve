@@ -4,16 +4,21 @@ import X2VEKit
 struct NodesSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var nodes: [NodeInfo] = []
+    /// Kept between visits, so the list is there from the first frame.
+    private static var known: [NodeInfo] = []
+    @State private var nodes = NodesSheet.known
+    @State private var results = NodesSheet.known
     @State private var error: String?
     @State private var query = ""
 
-    private var results: [NodeInfo] {
+    private static func search(_ nodes: [NodeInfo], _ query: String) async -> [NodeInfo] {
         let word = query.trimmingCharacters(in: .whitespaces)
         guard !word.isEmpty else { return nodes }
-        return nodes.filter { node in
-            ([node.title, node.name] + (node.aliases ?? [])).contains { $0.localizedCaseInsensitiveContains(word) }
-        }
+        return await Task.detached(priority: .userInitiated) {
+            nodes.filter { node in
+                ([node.title, node.name] + (node.aliases ?? [])).contains { $0.localizedCaseInsensitiveContains(word) }
+            }
+        }.value
     }
 
     var body: some View {
@@ -35,7 +40,7 @@ struct NodesSheet: View {
                     StatusView(title: tr("No matching node"))
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(results) { node in row(node) }
+                        ForEach(results) { node in NodeRow(node: node) }
                     }
                     .cardSurface().padding(.horizontal, 18).padding(.bottom, 30)
                 }
@@ -43,9 +48,33 @@ struct NodesSheet: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .task { await load() }
+        .task(id: query) {
+            let found = await Self.search(nodes, query)
+            if !Task.isCancelled, results != found { results = found }
+        }
     }
 
-    private func row(_ node: NodeInfo) -> some View {
+    private func load() async {
+        error = nil
+        do {
+            let all = try await V2EXClient.shared.nodes()
+            guard all != nodes else { return }
+            let found = await Self.search(all, query)
+            Self.known = all
+            nodes = all
+            results = found
+        }
+        catch is CancellationError {}
+        catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct NodeRow: View {
+    let node: NodeInfo
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
         HStack(spacing: 0) {
             Button { dismiss(); app.select(.node(node.ref)) } label: {
                 HStack(spacing: 12) {
@@ -64,13 +93,6 @@ struct NodesSheet: View {
             .accessibilityLabel(app.isPinned(node.ref) ? tr("Remove \(node.title) from sidebar") : tr("Pin \(node.title) to sidebar"))
         }
         .buttonStyle(.plain)
-    }
-
-    private func load() async {
-        error = nil
-        do { nodes = try await V2EXClient.shared.nodes() }
-        catch is CancellationError {}
-        catch { self.error = error.localizedDescription }
     }
 }
 

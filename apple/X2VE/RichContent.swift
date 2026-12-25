@@ -10,7 +10,7 @@ struct RichContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: size * 0.9) {
-            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+            ForEach(Array(Self.sections(blocks).enumerated()), id: \.offset) { _, section in
                 if section[0].isProse { SelectableText(blocks: section, size: size, color: color) }
                 else { view(section[0]) }
             }
@@ -19,10 +19,17 @@ struct RichContent: View {
     }
 
     /// Adjacent text blocks form one group; every other block is its own group.
-    private var sections: [[Block]] {
+    nonisolated private static func sections(_ blocks: [Block]) -> [[Block]] {
         blocks.reduce(into: []) { result, block in
             if block.isProse, result.last?[0].isProse == true { result[result.count - 1].append(block) }
             else { result.append([block]) }
+        }
+    }
+
+    /// Does the slow part of showing these blocks ahead of time. Call it away from the main thread.
+    nonisolated static func prepare(_ blocks: [Block], size: CGFloat, scale: CGFloat, width: CGFloat) {
+        for section in sections(blocks) where section[0].isProse {
+            Prose.prepare(Prose.Source(blocks: section, size: size, scale: scale, color: .ink), width: width)
         }
     }
 

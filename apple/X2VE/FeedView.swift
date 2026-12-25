@@ -13,6 +13,11 @@ final class FeedStore {
     private(set) var hasMore = false
     private var page = 1
     private var isLoadingMore = false
+    /// The minute of the last answer. Rows show ages, so they update when it changes even if the topics do not.
+    private(set) var stamp = 0
+
+    /// Reaching this topic loads the next page, well before the end of the list comes into view.
+    var trigger: Int? { hasMore ? topics.dropLast(12).last?.id : nil }
 
     func open(_ feed: Feed) async {
         guard !loaded else { return }
@@ -25,7 +30,8 @@ final class FeedStore {
         ImageLoader.shared.connect()
         do {
             let result = try await V2EXClient.shared.topics(feed)
-            topics = result.topics
+            if topics != result.topics { topics = result.topics }
+            stamp = Date.minute
             page = 1
             hasMore = result.pageCount > 1
             loaded = true
@@ -65,12 +71,8 @@ struct FeedView: View {
                         .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
                 }
                 ForEach(store.topics.filter { !account.isBlocked($0.author) }) { topic in
-                    NavigationLink(value: Route.topic(topic.id)) {
-                        TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id))
-                    }
-                    .buttonStyle(RowButtonStyle())
-                    .memberTarget(topic.author, avatar: topic.avatar)
-                    Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
+                    FeedRow(topic: topic, showsNode: showsNode, stamp: store.stamp).equatable()
+                        .onAppear { if topic.id == store.trigger { Task { await store.loadMore(feed) } } }
                 }
                 if store.topics.isEmpty {
                     if let error = store.error {
@@ -111,18 +113,41 @@ struct FeedView: View {
     }
 }
 
+/// Looks up on its own whether the topic was read, so opening one does not rebuild the list.
+private struct FeedRow: View, Equatable {
+    let topic: TopicSummary
+    let showsNode: Bool
+    let stamp: Int
+    @Environment(AppModel.self) private var app
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.topic == b.topic && a.showsNode == b.showsNode && a.stamp == b.stamp }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: Route.topic(topic.id)) {
+                TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id), stamp: stamp).equatable()
+            }
+            .buttonStyle(RowButtonStyle())
+            .memberTarget(topic.author, avatar: topic.avatar)
+            Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
+        }
+    }
+}
+
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.background(configuration.isPressed ? Color.subtle : .clear)
     }
 }
 
-struct TopicRow: View {
+struct TopicRow: View, Equatable {
     let topic: TopicSummary
     let showsNode: Bool
     let isRead: Bool
     /// Off on the author's own page.
     var showsAuthor = true
+    /// Changes when the age has to be written again.
+    var stamp = 0
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {

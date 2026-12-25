@@ -48,9 +48,14 @@ def topic(id, signed_in, problem=""):
                  '<input type="hidden" name="reply_parent_id" value=""></form>')
     return html
 
-def long_topic(signed_in):
-    """A sample topic with 100 replies, for checking that the interface stays smooth."""
-    html = (pathlib.Path(__file__).parents[2] / "spec/fixtures/topic-paged.html").read_text()
+FIXTURES = pathlib.Path(__file__).parents[2] / "spec/fixtures"
+
+def long_topic(signed_in, page=1):
+    """A sample topic with 100 replies, for checking that the interface stays smooth. Page 2 repeats it as later floors."""
+    html = (FIXTURES / "topic-paged.html").read_text()
+    if page > 1:
+        html = re.sub(r'id="r_(\d+)"', r'id="r_9\1"', html)
+        html = re.sub(r'class="no">(\d+)<', lambda m: f'class="no">{int(m[1]) + 100}<', html)
     return html + f'<a href="/signout?once={S["once"]}"></a>' if signed_in else html
 
 def member(name, part):
@@ -66,6 +71,17 @@ def member(name, part):
            '<div class="cell">I write about <b>tests</b>.</div>') if name == "ann" else ''
     return (f'<div class="box"><div class="cell"><table><tr><td><img class="avatar" src="/a.png"></td><td><h1>{name}</h1>{more}'
             f'<span class="gray">V2EX member #42, joined on 2015-06-01 10:20:30 +08:00</span></td></tr></table></div>{bio}</div>')
+
+def long_list(page):
+    """The sample home page as five different pages of a node."""
+    html = (FIXTURES / "home-tab.html").read_text()
+    html = re.sub(r'/t/(\d+)', lambda m: f"/t/{int(m[1]) + page * 10_000_000}", html)
+    return html + '<input class="page_input" max="5">'
+
+def all_nodes():
+    """As many nodes as the site has, some with names that have their own icon."""
+    known = ["python", "qna", "apple", "jobs", "programmer", "car", "openai", "macos"]
+    return json.dumps([{"name": known[i] if i < len(known) else f"node{i}", "title": f"节点 {i}", "topics": 5000 - i, "aliases": [f"alias{i}"]} for i in range(1386)])
 
 def notice(id, words, body=""):
     payload = f'<div class="payload">{body}</div>' if body else ''
@@ -123,7 +139,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(page(False, '<a href="/signin/human">I am human</a>' if S["check"] else signin()))
         if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path == "/t/7": return self.send(page(me, topic(7, me)))
-        if path == "/t/100": return self.send(long_topic(me))
+        if path == "/t/100": return self.send(long_topic(me, int(query.get("p", ["1"])[0])))
+        if path == "/go/perf": return self.send(long_list(int(query["p"][0])))
+        if path == "/api/nodes/list.json": return self.send(all_nodes(), kind="application/json")
         if path.startswith("/member/"):
             name, _, part = path.removeprefix("/member/").partition("/")
             return self.send(page(me, member(name, part)))

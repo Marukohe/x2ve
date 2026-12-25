@@ -10,6 +10,13 @@ actor ImageLoader {
         cache.totalCostLimit = 120 << 20
         return cache
     }()
+    /// Apart from content images, so that a few large ones do not push out every avatar.
+    nonisolated(unsafe) private static let small: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 40 << 20
+        return cache
+    }()
+    private static func cache(_ pixels: Int) -> NSCache<NSString, UIImage> { pixels == avatarPixels ? small : memory }
     private var running: [String: Task<UIImage, Error>] = [:]
     // Avatars get their own connection and disk cache so they do not compete with large content images.
     private let avatars = ImageLoader.session("avatars", disk: 60 << 20, timeout: 10)
@@ -28,12 +35,12 @@ actor ImageLoader {
     private static func key(_ url: URL, _ pixels: Int) -> String { "\(pixels)|\(url.absoluteString)" }
 
     nonisolated static func ready(_ url: URL, pixels: Int) -> UIImage? {
-        memory.object(forKey: key(url, pixels) as NSString)
+        cache(pixels).object(forKey: key(url, pixels) as NSString)
     }
 
     func image(_ url: URL, pixels: Int) async throws -> UIImage {
         let key = Self.key(url, pixels)
-        if let hit = Self.memory.object(forKey: key as NSString) { return hit }
+        if let hit = Self.cache(pixels).object(forKey: key as NSString) { return hit }
         if let task = running[key] { return try await task.value }
         let isAvatar = pixels == Self.avatarPixels
         let session = isAvatar ? avatars : content
@@ -52,7 +59,7 @@ actor ImageLoader {
         defer { running[key] = nil }
         let image = try await task.value
         let cost = Int(image.size.width * image.scale * image.size.height * image.scale * 4)
-        Self.memory.setObject(image, forKey: key as NSString, cost: cost)
+        Self.cache(pixels).setObject(image, forKey: key as NSString, cost: cost)
         return image
     }
 
@@ -94,29 +101,54 @@ actor ImageLoader {
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
             throw URLError(.cannotDecodeContentData)
         }
-        return UIImage(cgImage: image)
+        return pixels == avatarPixels ? rounded(image) : UIImage(cgImage: image)
+    }
+}
+
+extension ImageLoader {
+    /// Cuts the avatar to a square with round corners once, so that no frame has to clip it again while scrolling.
+    private static func rounded(_ image: CGImage) -> UIImage {
+        let side = CGFloat(avatarPixels), area = CGRect(x: 0, y: 0, width: side, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: area.size, format: format).image { context in
+            context.cgContext.addPath(RoundedRectangle(cornerRadius: side * Avatar.corner, style: .continuous).path(in: area).cgPath)
+            context.cgContext.clip()
+            let scale = max(side / CGFloat(image.width), side / CGFloat(image.height))
+            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+            UIImage(cgImage: image).draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+        }
     }
 }
 
 struct Avatar: View {
+    nonisolated static let corner: CGFloat = 0.26  // Of the side
     let url: URL?
     let size: CGFloat
-    @State private var image: UIImage?
+    @State private var loaded: (url: URL, image: UIImage)?
 
     var body: some View {
         ZStack {
-            Color.subtle
-            if let image = image ?? url.flatMap({ ImageLoader.ready($0, pixels: ImageLoader.avatarPixels) }) {
-                Image(uiImage: image).resizable().scaledToFill()
+            RoundedRectangle(cornerRadius: size * Self.corner, style: .continuous).fill(Color.subtle)
+            if let image { Image(uiImage: image).resizable() }
+            else if let url {
+                // Only an avatar that is not in memory needs a task and a second update.
+                Color.clear.task(id: url) {
+                    if let image = try? await ImageLoader.shared.image(url, pixels: ImageLoader.avatarPixels) { loaded = (url, image) }
+                }
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
-        .task(id: url) {
-            guard let url else { return }
-            image = try? await ImageLoader.shared.image(url, pixels: ImageLoader.avatarPixels)
-        }
         .accessibilityHidden(true)
+    }
+}
+
+extension Avatar {
+    private var image: UIImage? {
+        guard let url else { return nil }
+        return loaded?.url == url ? loaded?.image : ImageLoader.ready(url, pixels: ImageLoader.avatarPixels)
     }
 }
 

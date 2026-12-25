@@ -55,12 +55,15 @@ final class AppModel {
     var showsSignIn = false
     var showsAccount = false
     @ObservationIgnored let drafts = ReplyDrafts()
-    private var read: [Int] { didSet { save(read, "read") } }
+    @ObservationIgnored private var read: [Int]  // In the order they were read
+    private var readIDs: Set<Int>
 
     init() {
         feed = Self.load("feed") ?? .tab(.hot)
         pinned = Self.load("pinned") ?? []
-        read = Self.load("read") ?? []
+        let read: [Int] = Self.load("read") ?? []
+        self.read = read
+        readIDs = Set(read)
     }
 
     func select(_ feed: Feed) {
@@ -77,13 +80,18 @@ final class AppModel {
         if isPinned(node) { pinned.removeAll { $0.name == node.name } } else { pinned.append(node) }
     }
 
-    func isRead(_ id: Int) -> Bool { read.contains(id) }
+    func isRead(_ id: Int) -> Bool { readIDs.contains(id) }
 
     func markRead(_ id: Int) {
-        guard !read.contains(id) else { return }
-        read = Array((read + [id]).suffix(1000))
+        guard !readIDs.contains(id) else { return }
+        read.append(id)
+        if read.count > 1000 { read.removeFirst(read.count - 1000) }
+        readIDs = Set(read)
+        let read = read
+        Self.disk.async { UserDefaults.standard.set(try? JSONEncoder().encode(read), forKey: "read") }
     }
 
+    private static let disk = DispatchQueue(label: "settings", qos: .utility)
     private func save(_ value: some Encodable, _ key: String) {
         UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
     }

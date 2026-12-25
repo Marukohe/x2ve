@@ -18,19 +18,35 @@ final class TopicStore {
     private var page = 1
     private var loaded = false
     private var isLoadingMore = false
+    private var version = 0
+    /// The minute of the last answer. Rows show ages, so they update when it changes even if the replies do not.
+    private(set) var stamp = 0
+
+    /// Reaching this reply loads the next page, well before the end comes into view.
+    var trigger: Int? { hasMore ? rows.dropLast(15).last?.id : nil }
 
     init(id: Int) { self.id = id }
 
+    /// A finished topic that never loads anything, for WarmUp.
+    init(sample: TopicDetail) {
+        id = sample.id
+        topic = sample
+        replies = sample.replies
+        conversation = Conversation(replies)
+        rows = conversation.rows(replies)
+        loaded = true
+    }
+
     func open() async {
         guard !loaded else { return }
-        if topic == nil, let cached = await V2EXClient.shared.cachedTopic(id) { show(cached) }
+        if topic == nil, let cached = await V2EXClient.shared.cachedTopic(id) { await show(cached) }
         await refresh()
     }
 
     func refresh() async {
         error = nil
         do {
-            show(try await V2EXClient.shared.topic(id))
+            await show(try await V2EXClient.shared.topic(id))
             loaded = true
             hasMore = (topic?.pageCount ?? 1) > 1
         } catch is CancellationError {
@@ -52,28 +68,64 @@ final class TopicStore {
             let known = Set(pages.joined().map(\.id))
             let added = result.replies.filter { !known.contains($0.id) }
             pages.append(added)
-            arrange()
             page = next
+            let arrangement = await arranged()
+            // Together with the rows: the end of the list asks for the next page as soon as they change.
             hasMore = next < result.pageCount
+            isLoadingMore = false
+            apply(arrangement)
         } catch is CancellationError {
         } catch {
             moreFailed = true
         }
     }
 
-    private func show(_ detail: TopicDetail) {
-        topic = detail
-        pages = [detail.replies]
-        arrange()
+    private func show(_ detail: TopicDetail) async {
+        stamp = Date.minute
         page = 1
+        guard topic != detail || pages != [detail.replies] else { return }
+        pages = [detail.replies]
+        let result = await arranged(with: detail)
+        if topic != detail { topic = detail }
+        apply(result)
+    }
+
+    private struct Arrangement: Sendable {
+        let replies: [Reply], conversation: Conversation, rows: [ThreadRow]
+        let version: Int
     }
 
     /// Rebuilds the threads without blocked users. Each page forms its own threads.
-    func arrange() {
-        let visible = pages.map { $0.filter { !AccountModel.shared.isBlocked($0.author) } }
-        replies = visible.flatMap { $0 }
-        conversation = Conversation(replies)
-        rows = visible.flatMap(conversation.rows)
+    func arrange() async { apply(await arranged()) }
+
+    private func apply(_ result: Arrangement) {
+        guard result.version == version else { return }  // A newer one is on its way
+        conversation = result.conversation
+        if rows != result.rows { rows = result.rows }
+        if replies != result.replies { replies = result.replies }
+    }
+
+    /// Works out the threads and lays out every text away from the main thread, so rows only have to appear.
+    private func arranged(with detail: TopicDetail? = nil) async -> Arrangement {
+        version += 1
+        let version = version, pages = pages, blocked = Set(AccountModel.shared.blocked)
+        let scale = SelectableText.scale, width = UIScreen.main.bounds.width - 40
+        return await Task.detached(priority: .userInitiated) {
+            let visible = pages.map { $0.filter { !blocked.contains($0.author.lowercased()) } }
+            let replies = visible.flatMap { $0 }
+            let conversation = Conversation(replies)
+            let rows = visible.flatMap(conversation.rows)
+            func prepare(_ rows: some Sequence<ThreadRow>) {
+                for row in rows {
+                    RichContent.prepare(row.reply.content, size: 16, scale: scale, width: width - ReplyRow.inset(nested: row.root != nil))
+                }
+            }
+            if let detail { RichContent.prepare(detail.content, size: 17, scale: scale, width: width) }
+            // The first screens now; the rest while the user is already reading.
+            prepare(rows.prefix(15))
+            Task.detached(priority: .utility) { prepare(rows.dropFirst(15)) }
+            return Arrangement(replies: replies, conversation: conversation, rows: rows, version: version)
+        }.value
     }
 
     // MARK: Actions
@@ -90,7 +142,7 @@ final class TopicStore {
             pages[page][index].thanked = true
             pages[page][index].thanks += 1
         }
-        arrange()
+        await arrange()
     }
 
     func toggleFavorite() async throws {
@@ -111,6 +163,7 @@ struct TopicView: View {
     @State private var problem: String?
     @State private var notice: String?
     @State private var busy = false
+    private var isSample = false
     private let account = AccountModel.shared
 
     private enum Thanks { case topic, reply(Reply) }
@@ -118,6 +171,12 @@ struct TopicView: View {
     init(id: Int) {
         _store = State(initialValue: TopicStore(id: id))
         _reply = State(initialValue: ReplyState(topic: id))
+    }
+
+    init(sample: TopicDetail) {
+        _store = State(initialValue: TopicStore(sample: sample))
+        _reply = State(initialValue: ReplyState(topic: sample.id))
+        isSample = true
     }
 
     var body: some View {
@@ -154,7 +213,7 @@ struct TopicView: View {
         .refreshable { await Task { await store.refresh() }.value }
         .task {
             await store.open()
-            if store.topic != nil { app.markRead(store.id) }
+            if store.topic != nil, !isSample { app.markRead(store.id) }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -170,7 +229,7 @@ struct TopicView: View {
             }
         }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
-        .onChange(of: account.blocked) { store.arrange() }
+        .onChange(of: account.blocked) { Task { await store.arrange() } }
         .onChange(of: app.path) { reply.pause() }
         .sheet(isPresented: $showsActions) {
             TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "", onlyOP: $onlyOP) {
@@ -321,7 +380,10 @@ struct TopicView: View {
                     .padding(.vertical, 16)
             }
         } else {
-            ForEach(store.rows) { row in ThreadRowView(row: row, openThread: { focused = row.reply }, more: { selected = row.reply }) }
+            ForEach(store.rows) { row in
+                ThreadRowView(row: row, stamp: store.stamp, openThread: { focused = row.reply }, more: { selected = row.reply }).equatable()
+                    .onAppear { if row.id == store.trigger { Task { await store.loadMore() } } }
+            }
         }
         if store.moreFailed {
             StatusView(title: tr("Could not load more replies")) { Task { await store.loadMore() } }
@@ -333,11 +395,15 @@ struct TopicView: View {
 }
 
 /// First comments sit at the edge; replies to them are indented one level and joined by a line.
-private struct ThreadRowView: View {
+private struct ThreadRowView: View, Equatable {
     let row: ThreadRow
+    let stamp: Int
     let openThread: () -> Void
     let more: () -> Void
-    private static let indent: CGFloat = 44
+    fileprivate static let indent: CGFloat = 44
+
+    /// The actions only set state on the screen, so they never differ.
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.row == b.row && a.stamp == b.stamp }
 
     var body: some View {
         let nested = row.root != nil
@@ -391,6 +457,9 @@ struct ReplyRow: View {
     var openThread: () -> Void = {}
     /// Opens the actions for this reply; nil hides the button.
     var more: (() -> Void)?
+
+    /// What the indent, avatar and gap take from the width of the text.
+    nonisolated static func inset(nested: Bool) -> CGFloat { nested ? 44 + 24 + 10 : 32 + 12 }
 
     var body: some View {
         HStack(alignment: .top, spacing: avatarSize < 32 ? 10 : 12) {

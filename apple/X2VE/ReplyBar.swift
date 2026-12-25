@@ -17,15 +17,17 @@ final class ReplyState {
     fileprivate(set) var isFocused = false
     fileprivate(set) var height: CGFloat = 0
     @ObservationIgnored private var isPausing = false
-    @ObservationIgnored let editor = ReplyEditor()
+    /// Made when first shown: SwiftUI creates and drops many states that never get on screen.
+    @ObservationIgnored private(set) lazy var editor: ReplyEditor = {
+        let editor = ReplyEditor()
+        editor.state = self
+        return editor
+    }()
     @ObservationIgnored var drafts: ReplyDrafts?
     @ObservationIgnored var scroll: ((Int) -> Void)?
     @ObservationIgnored var sent: (() -> Void)?
 
-    init(topic: Int) {
-        self.topic = topic
-        editor.state = self
-    }
+    init(topic: Int) { self.topic = topic }
 
     private var key: String { "\(topic)-\(parent?.id ?? 0)" }
     private var text: String { editor.text.trimmingCharacters(in: .whitespacesAndNewlines) }

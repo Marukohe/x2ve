@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import UIKit
 import X2VEKit
@@ -12,15 +13,19 @@ struct SelectableText: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> ProseView {
-        let view = ProseView()
+        let view = ProsePool.take()
         view.delegate = context.coordinator
         return view
     }
 
+    static func dismantleUIView(_ view: ProseView, coordinator: Coordinator) { ProsePool.recycle(view) }
+
+    /// Matches app fonts: the system text size times the setting in the app.
+    static var scale: CGFloat { UIFontMetrics.default.scaledValue(for: 1000) / 1000 * Settings.shared.textScale }
+
     func updateUIView(_ view: ProseView, context: Context) {
         context.coordinator.openURL = openURL
-        let scale = UIFontMetrics.default.scaledValue(for: 1000) / 1000 * Settings.shared.textScale
-        let source = Prose.Source(blocks: blocks, size: size, scale: scale, color: UIColor(color))
+        let source = Prose.Source(blocks: blocks, size: size, scale: Self.scale, color: color)
         if view.source != source { view.show(source) }
     }
 
@@ -55,10 +60,37 @@ extension Block {
     }
 }
 
+/// Text views that scrolled away, ready for the next text. Making a new one takes longer than everything else in a reply.
+@MainActor
+enum ProsePool {
+    private static var idle: [ProseView] = []
+
+    static func take() -> ProseView { idle.popLast() ?? ProseView() }
+
+    static func recycle(_ view: ProseView) {
+        view.delegate = nil
+        if view.isFirstResponder { view.resignFirstResponder() }
+        view.selectedTextRange = nil
+        // SwiftUI is still taking the view out of its own hierarchy.
+        DispatchQueue.main.async {
+            view.removeFromSuperview()
+            if idle.count < 30 { idle.append(view) }
+        }
+    }
+
+    /// Makes the first screenful ahead of time, one per pause so that nothing on screen waits.
+    static func warm() async {
+        while idle.count < 12, !Task.isCancelled {
+            idle.append(ProseView())
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+    }
+}
+
 final class ProseView: UITextView {
     private(set) var source: Prose.Source?
     private let prose = ProseLayoutManager()
-    private var measured: (width: CGFloat, height: CGFloat)?
+    private var prepared: Prose.Prepared?
 
     init() {
         let storage = NSTextStorage()
@@ -82,17 +114,17 @@ final class ProseView: UITextView {
 
     func show(_ source: Prose.Source) {
         self.source = source
-        measured = nil
-        let result = Prose.build(source)
-        prose.bars = result.bars
-        attributedText = result.text
+        let prepared = Prose.prepared(source)
+        self.prepared = prepared
+        prose.bars = prepared.bars
+        textStorage.setAttributedString(prepared.text)
         setNeedsDisplay()
     }
 
     func height(for width: CGFloat) -> CGFloat {
-        if let measured, measured.width == width { return measured.height }
+        if let height = prepared?.height(for: width) { return height }
         let height = ceil(sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        measured = (width, height)
+        prepared?.setHeight(height, for: width)
         return height
     }
 
@@ -122,30 +154,68 @@ private final class ProseLayoutManager: NSLayoutManager {
     }
 }
 
-@MainActor
 enum Prose {
-    struct Source: Equatable {
+    struct Source: Hashable, Sendable {
         let blocks: [Block]
         let size: CGFloat
         let scale: CGFloat
-        let color: UIColor
+        let color: Color
     }
-    struct Bar {
+    struct Bar: Sendable {
         let range: NSRange
         let x: CGFloat
     }
 
-    static func build(_ source: Source) -> (text: NSAttributedString, bars: [Bar]) {
-        var builder = Builder(scale: source.scale)
-        builder.add(source.blocks, size: source.size, color: source.color, indent: 0, gap: 0)
-        return (builder.text, builder.bars)
+    /// A finished text with its height at the widths it was measured for. The text never changes after this.
+    final class Prepared: @unchecked Sendable {
+        let text: NSAttributedString
+        let bars: [Bar]
+        private let heights = OSAllocatedUnfairLock(initialState: [CGFloat: CGFloat]())
+
+        init(text: NSAttributedString, bars: [Bar]) { self.text = text; self.bars = bars }
+        func height(for width: CGFloat) -> CGFloat? { heights.withLock { $0[width] } }
+        func setHeight(_ height: CGFloat, for width: CGFloat) { heights.withLock { $0[width] = height } }
     }
 
-    nonisolated static func plain(_ text: String) -> String {
+    private final class Key: NSObject {
+        let source: Source
+        init(_ source: Source) { self.source = source }
+        override var hash: Int { source.hashValue }
+        override func isEqual(_ object: Any?) -> Bool { (object as? Key)?.source == source }
+    }
+    nonisolated(unsafe) private static let finished: NSCache<Key, Prepared> = {  // Thread-safe
+        let cache = NSCache<Key, Prepared>()
+        cache.countLimit = 1200
+        return cache
+    }()
+
+    static func prepared(_ source: Source) -> Prepared {
+        let key = Key(source)
+        if let hit = finished.object(forKey: key) { return hit }
+        var builder = Builder(scale: source.scale)
+        builder.add(source.blocks, size: source.size, color: UIColor(source.color), indent: 0, gap: 0)
+        let result = Prepared(text: NSAttributedString(attributedString: builder.text), bars: builder.bars)
+        finished.setObject(result, forKey: key)
+        return result
+    }
+
+    /// Builds and measures a text away from the main thread, before it scrolls in.
+    static func prepare(_ source: Source, width: CGFloat) {
+        let result = prepared(source)
+        guard result.height(for: width) == nil else { return }
+        let storage = NSTextStorage(attributedString: result.text), manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        result.setHeight(ceil(manager.usedRect(for: container).height), for: width)
+    }
+
+    static func plain(_ text: String) -> String {
         text.replacing(#/(?m)^\t([^\t\n]+)\t/#) { "\($0.1) " }.replacingOccurrences(of: "\t", with: " ")
     }
 
-    @MainActor
     private struct Builder {
         let scale: CGFloat
         let text = NSMutableAttributedString()

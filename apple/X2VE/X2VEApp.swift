@@ -27,13 +27,23 @@ struct RootView: View {
         .ignoresSafeArea()
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
         .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
-        .onChange(of: app.drawerOpen) { _, open in if open { SignInModel.prepare() } }
+        .onChange(of: app.drawerOpen) { _, open in
+            guard open else { return }
+            Task {
+                // Starting a web view takes a while, so let the sidebar finish moving first.
+                try? await Task.sleep(for: .milliseconds(600))
+                if app.drawerOpen { SignInModel.prepare() }
+            }
+        }
+        .task {
+            await WarmUp.run(app)
+        }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
         .sheet(isPresented: $app.showsAccount) {
             AccountSheet { app.drawerOpen = false; app.path = [$0] }.sheetStyle().presentationDetents([.height(400)])
         }
         #if DEBUG
-        .task { openDebugRoute() }
+        .task { if Perf.name != nil { await Perf(app: app).run() } else { openDebugRoute() } }
         #endif
     }
 

@@ -227,7 +227,7 @@ struct MemberView: View {
     private var topics: some View {
         ForEach(store.topics.topics) { topic in
             NavigationLink(value: Route.topic(topic.id)) {
-                TopicRow(topic: topic, showsNode: true, isRead: app.isRead(topic.id), showsAuthor: false)
+                TopicRow(topic: topic, showsNode: true, isRead: app.isRead(topic.id), showsAuthor: false, stamp: store.topics.stamp).equatable()
             }
             .buttonStyle(RowButtonStyle())
             line

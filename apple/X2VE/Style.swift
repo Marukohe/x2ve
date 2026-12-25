@@ -172,6 +172,9 @@ struct StatusView: View {
 }
 
 extension Date {
+    /// The current minute, as fine as ages are shown.
+    static var minute: Int { Int(Date().timeIntervalSince1970 / 60) }
+
     var ago: String {
         let seconds = Date().timeIntervalSince(self)
         switch seconds {
