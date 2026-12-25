@@ -1,0 +1,27 @@
+{
+  "avatar" : "https://cdn.v2ex.com/avatar/0468/ff80/465895_xlarge.png?m=1700000000",
+  "bio" : [
+    {
+      "spans" : [
+        {
+          "text" : "写代码，也种番茄。"
+        }
+      ],
+      "type" : "paragraph"
+    }
+  ],
+  "isModerator" : true,
+  "isPro" : false,
+  "joined" : "2015-06-01T02:20:30Z",
+  "links" : [
+    {
+      "text" : "example",
+      "title" : "GitHub",
+      "url" : "https://github.com/example"
+    }
+  ],
+  "name" : "pebble_wren",
+  "number" : 9000001,
+  "tagline" : "",
+  "work" : ""
+}

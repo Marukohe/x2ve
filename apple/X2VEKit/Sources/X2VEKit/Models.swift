@@ -77,12 +77,15 @@ public enum Feed: Hashable, Codable, Sendable {
     case node(NodeRef)
     /// The signed-in user's favorite topics.
     case favorites
+    /// Topics started by this user.
+    case member(String)
 
     func path(page: Int) -> String {
         switch self {
         case .tab(let tab): "/?tab=\(tab.rawValue)"
         case .node(let node): "/go/\(node.name)?p=\(page)"
         case .favorites: "/my/topics?p=\(page)"
+        case .member(let name): "/member/\(name)/topics?p=\(page)"
         }
     }
 }
@@ -91,6 +94,8 @@ public enum V2EXError: Error, Equatable {
     /// Cloudflare wants a person to confirm in a browser before this request.
     case challenged
     case offline, loginRequired, notFound, rateLimited, server(Int), unreadable
+    /// The user does not show their topics to others.
+    case hidden
     /// The site refused, with its own message.
     case rejected(String)
     /// The connection broke after sending, so the action may or may not have gone through.

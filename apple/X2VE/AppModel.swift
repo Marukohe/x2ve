@@ -6,6 +6,7 @@ enum Route: Hashable {
     case node(NodeRef)
     case favorites
     case notifications
+    case member(String)
 }
 
 enum Appearance: String, CaseIterable {

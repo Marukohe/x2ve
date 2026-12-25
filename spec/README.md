@@ -12,9 +12,11 @@ Reading works by parsing web pages and needs no login. Requests send `Accept-Lan
 | Home tabs | `/?tab={tech,creative,play,apple,jobs,deals,city,qna,hot,all,r2}` | None |
 | Node | `/go/{name}?p=N` | `input.page_input[max]`; 1 page if absent |
 | Topic and replies | `/t/{id}?p=N` | Same as above, 100 floors per page |
+| Member | `/member/{name}` | None |
+| Member's topics, replies | `/member/{name}/topics?p=N`, `/member/{name}/replies?p=N` | Same as nodes |
 | All nodes | `/api/nodes/list.json?fields=name,title,topics,aliases&sort_by=topics&reverse=1` | None |
 
-- Take times only from the absolute time in `span[title]`; clients compute relative times (the page language can change).
+- Take times only from the absolute time in `span[title]`; clients compute relative times (the page language can change). The one exception is a member's replies, which come with relative wording only.
 - Read numbers, authors and so on by structure, not by Chinese or English wording.
 - A redirect to `/signin` means login is required; a 404 or a redirect to `/` means the content does not exist or is not accessible.
 - Pages are cached on disk: show the cache first, then refresh; keep cached content when offline. The official API allows 600 requests per IP per hour.
@@ -71,6 +73,14 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - Blocking is local and works signed out. It hides a user's topics, replies and notifications.
 - There is no known way to report a single reply.
 - Signed-in markup comes from the site's public scripts and other open-source clients. No signed-in page has been captured yet, so treat it as unconfirmed.
+
+## Member page
+
+- Avatars, author names, mentions and any other `/member/{name}` link open the member page inside the app. In topic lists, the avatar opens the member and the rest of the row the topic.
+- Show the avatar already on screen at once, then the cached page, then the fresh one.
+- Header: avatar, name, member number and join date, then tagline, work, bio and links, each only if filled in. Below it, topics and replies.
+- Members can hide their topics (a lock image and no list). Say so; it is not an error, so offer no retry.
+- A blocked member's page keeps its header and offers to unblock instead of showing lists.
 
 ## Interface
 

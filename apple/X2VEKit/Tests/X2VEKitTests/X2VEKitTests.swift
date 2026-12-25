@@ -30,6 +30,31 @@ final class X2VEKitTests: XCTestCase {
         try check(PageParser.topic(html("topic-supplement"), id: 5000013), "topic-supplement")
         try check(PageParser.topic(html("topic-code"), id: 5009001), "topic-code")
         try check(PageParser.topic(html("topic-paged"), id: 5009002), "topic-paged")
+        try check(PageParser.member(html("member")), "member")
+        try check(PageParser.memberReplies(html("member-replies")), "member-replies")
+    }
+
+    func testMember() throws {
+        XCTAssertThrowsError(try PageParser.topics(html("member-hidden"))) { XCTAssertEqual($0 as? V2EXError, .hidden) }
+        XCTAssertEqual(PageParser.age("1 小时 4 分钟前"), 3840)
+        XCTAssertEqual(PageParser.age("2 days ago"), 172800)
+        XCTAssertNil(PageParser.age("2025-10-01"))
+        // A page in English with everything filled in.
+        let page = """
+        <div id="Main"><div class="box"><div class="cell"><table><tr><td><img class="avatar" src="//cdn.v2ex.com/a_xlarge.png"></td>
+        <td><div class="fr"></div><h1>me</h1><span class="bigger">Hello</span><span>🏢&nbsp; <strong>V2EX</strong> / Builder</span>
+        <span class="gray">V2EX member #1, joined on 2010-04-25 21:45:46 +08:00<div class="badge pro">PRO</div></span></td></tr></table></div>
+        <div class="widgets"><a class="social_label" href="javascript:x()">bad</a></div>
+        <div class="cell tight"><table></table></div><div class="cell">About <b>me</b></div></div></div>
+        """
+        let member = try PageParser.member(page)
+        XCTAssertEqual(member.number, 1)
+        XCTAssertEqual(member.joined, Date(timeIntervalSince1970: 1272203146))
+        XCTAssertEqual(member.tagline, "Hello")
+        XCTAssertEqual(member.work, "V2EX / Builder")
+        XCTAssertTrue(member.isPro)
+        XCTAssertEqual(member.links, [])
+        XCTAssertEqual(member.bio.plainText, "About me")
     }
 
     func testPages() throws {

@@ -38,14 +38,16 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// For screenshots: X2VE_ROUTE=t/123, drawer, nodes, settings.
+    /// For screenshots: X2VE_ROUTE=t/123, member/name, drawer, nodes, settings.
     private func openDebugRoute() {
         guard let route = ProcessInfo.processInfo.environment["X2VE_ROUTE"] else { return }
         switch route {
         case "drawer": app.drawerOpen = true
         case "nodes": app.showsNodes = true
         case "settings": app.showsSettings = true
-        default: if route.hasPrefix("t/"), let id = Int(route.dropFirst(2)) { app.path = [.topic(id)] }
+        default:
+            if route.hasPrefix("t/"), let id = Int(route.dropFirst(2)) { app.path = [.topic(id)] }
+            if route.hasPrefix("member/") { app.path = [.member(String(route.dropFirst(7)))] }
         }
     }
     #endif
@@ -75,6 +77,7 @@ private struct MainStack: View {
                     case .node(let node): FeedView(feed: .node(node))
                     case .favorites: FeedView(feed: .favorites)
                     case .notifications: NotificationsView()
+                    case .member(let name): MemberView(name: name)
                     }
                 }
         }

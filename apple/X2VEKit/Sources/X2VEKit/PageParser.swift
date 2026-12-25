@@ -5,8 +5,10 @@ public enum PageParser {
     public static func topics(_ html: String) throws -> TopicPage {
         let doc = try SwiftSoup.parse(html)
         let cells = try doc.select("#Main .cell.item, #TopicsNode > .cell")
-        let isList = try !cells.isEmpty() || doc.select("#TopicsNode, #Tabs").first() != nil
+        // The last one is a member's list, which can be empty or hidden.
+        let isList = try !cells.isEmpty() || doc.select("#TopicsNode, #Tabs, #Main .box > .header a[href^=/member/]").first() != nil
         guard isList else { throw V2EXError.unreadable }
+        if cells.isEmpty(), try doc.select("#Main img[src*=/lock]").first() != nil { throw V2EXError.hidden }
         let topics = try cells.array().compactMap { cell -> TopicSummary? in
             guard let link = try cell.select("a.topic-link").first(),
                   let id = number(after: "/t/", in: try link.attr("href")) else { return nil }
@@ -89,7 +91,7 @@ public enum PageParser {
             thanked: try element.select(".thanked").first() != nil ? true : nil)
     }
 
-    private static func node(_ link: Element) throws -> NodeRef? {
+    static func node(_ link: Element) throws -> NodeRef? {
         let href = try link.attr("href")
         guard href.hasPrefix("/go/") else { return nil }
         return NodeRef(name: String(href.dropFirst(4)), title: try link.text())
@@ -113,7 +115,10 @@ public enum PageParser {
     }
 
     static func date(in element: Element?) throws -> Date? {
-        guard let text = try element?.attr("title") else { return nil }
+        try element.flatMap { date(try $0.attr("title")) }
+    }
+
+    static func date(_ text: String) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"

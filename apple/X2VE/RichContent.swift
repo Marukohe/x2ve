@@ -137,13 +137,14 @@ private struct ContentLinks: ViewModifier {
             .fullScreenCover(item: $image) { ImageViewer(url: $0.url) }
     }
 
-    /// Open topics and nodes on the site directly in the app.
+    /// Open topics, nodes and members on the site directly in the app.
     private func route(_ url: URL) -> Route? {
         guard let host = url.host(), host == "v2ex.com" || host.hasSuffix(".v2ex.com") else { return nil }
         let parts = url.pathComponents.dropFirst()
         guard parts.count == 2, let kind = parts.first, let value = parts.last else { return nil }
         if kind == "t", let id = Int(value) { return .topic(id) }
         if kind == "go" { return .node(NodeRef(name: value, title: value)) }
+        if kind == "member" { return .member(value) }
         return nil
     }
 }

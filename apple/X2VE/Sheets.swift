@@ -146,7 +146,7 @@ struct SettingsSheet: View {
     }
 }
 
-private struct Pills<Value: Equatable>: View {
+struct Pills<Value: Equatable>: View {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
 

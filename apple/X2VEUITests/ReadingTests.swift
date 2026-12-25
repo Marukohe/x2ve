@@ -86,13 +86,14 @@ final class ReadingTests: XCTestCase {
         shot("thread-2")
         app.swipeUp(velocity: .slow)
         shot("thread-3")
-        // Links in the content open a web page inside the app.
+        // Mentions in the content open the member's page.
         let links = app.links.matching(NSPredicate(format: "label MATCHES %@", "[A-Za-z0-9]{3,}")).allElementsBoundByIndex
         let link = links.first { $0.isHittable && $0.frame.minY > 150 }
         XCTAssertNotNil(link)
         link?.tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
-        shot("link")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "号会员")).firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.webViews.firstMatch.exists)
+        shot("mention")
     }
 
     /// A selection must span paragraphs and lists.

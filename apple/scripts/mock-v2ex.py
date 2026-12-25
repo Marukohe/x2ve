@@ -53,6 +53,20 @@ def long_topic(signed_in):
     html = (pathlib.Path(__file__).parents[2] / "spec/fixtures/topic-paged.html").read_text()
     return html + f'<a href="/signout?once={S["once"]}"></a>' if signed_in else html
 
+def member(name, part):
+    """ann has filled in everything; the others show nothing and hide their topics."""
+    header = f'<div class="box"><div class="header"><a href="/">V2EX</a> <a href="/member/{name}">{name}</a> <strong>1</strong></div>'
+    if part == "topics":
+        return header + (item(7, "Mock topic", "ann") if name == "ann" else '<div class="cell"><img src="/static/img/lock256.png"></div>') + '</div>'
+    if part == "replies":
+        return header + ('<div class="dock_area"><span class="fade">3 days ago</span><span class="gray"><a href="/member/bob">bob</a> <a href="/go/test">Test</a> '
+                         '<a href="/t/7#reply1">Mock topic</a></span></div><div class="inner"><div class="reply_content">Written by ann</div></div></div>')
+    more = ('<span class="bigger">Hello there</span><span>🏢&nbsp; <strong>Mock</strong> / Tester</span>') if name == "ann" else ''
+    bio = ('<div class="widgets"><a class="social_label" href="https://github.com/ann"><img alt="GitHub"> ann-hub</a></div>'
+           '<div class="cell">I write about <b>tests</b>.</div>') if name == "ann" else ''
+    return (f'<div class="box"><div class="cell"><table><tr><td><img class="avatar" src="/a.png"></td><td><h1>{name}</h1>{more}'
+            f'<span class="gray">V2EX member #42, joined on 2015-06-01 10:20:30 +08:00</span></td></tr></table></div>{bio}</div>')
+
 def notice(id, words, body=""):
     payload = f'<div class="payload">{body}</div>' if body else ''
     return (f'<div class="cell" id="n_{id}"><a href="/member/ann"><img class="avatar" src="/a.png"></a><span class="fade">'
@@ -110,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path == "/t/7": return self.send(page(me, topic(7, me)))
         if path == "/t/100": return self.send(long_topic(me))
+        if path.startswith("/member/"):
+            name, _, part = path.removeprefix("/member/").partition("/")
+            return self.send(page(me, member(name, part)))
         if not me: return self.redirect("/signin")
         if path == "/t/8": return self.send(page(me, topic(8, me)))
         if path == "/poll_once": return self.send(str(S["once"]))

@@ -9,6 +9,7 @@ final class FeedStore {
     private(set) var loaded = false
     private(set) var error: String?
     private(set) var needsSignIn = false
+    private(set) var isHidden = false
     private(set) var hasMore = false
     private var page = 1
     private var isLoadingMore = false
@@ -31,6 +32,7 @@ final class FeedStore {
         } catch is CancellationError {
         } catch {
             needsSignIn = error as? V2EXError == .loginRequired
+            isHidden = error as? V2EXError == .hidden
             self.error = error.localizedDescription
         }
     }
@@ -67,6 +69,7 @@ struct FeedView: View {
                         TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id))
                     }
                     .buttonStyle(RowButtonStyle())
+                    .memberTarget(topic.author, avatar: topic.avatar)
                     Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
                 }
                 if store.topics.isEmpty {
@@ -114,14 +117,16 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-private struct TopicRow: View {
+struct TopicRow: View {
     let topic: TopicSummary
     let showsNode: Bool
     let isRead: Bool
+    /// Off on the author's own page.
+    var showsAuthor = true
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatar(url: topic.avatar, size: 36)
+            if showsAuthor { Avatar(url: topic.avatar, size: 36) }
             VStack(alignment: .leading, spacing: 6) {
                 Text(topic.title)
                     .font(.app(17)).lineSpacing(3)
@@ -142,7 +147,7 @@ private struct TopicRow: View {
     }
 
     private var meta: String {
-        [showsNode ? topic.node?.title : nil, topic.author, topic.lastActive?.ago]
+        [showsNode ? topic.node?.title : nil, showsAuthor ? topic.author : nil, topic.lastActive?.ago]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }

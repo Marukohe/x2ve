@@ -273,8 +273,12 @@ struct TopicView: View {
             Text(topic.title).font(.app(24, .semibold)).lineSpacing(4).foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 10) {
-                Avatar(url: topic.avatar, size: 32)
-                Text(topic.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                MemberLink(name: topic.author, avatar: topic.avatar) {
+                    HStack(spacing: 10) {
+                        Avatar(url: topic.avatar, size: 32)
+                        Text(topic.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                    }
+                }
                 Text(topic.date?.ago ?? "").font(.app(13)).foregroundStyle(Color.soft)
                 Spacer(minLength: 0)
                 if let node = topic.node {
@@ -389,10 +393,13 @@ struct ReplyRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: avatarSize < 32 ? 10 : 12) {
-            Avatar(url: reply.avatar, size: avatarSize)
+            MemberLink(name: reply.author, avatar: reply.avatar) { Avatar(url: reply.avatar, size: avatarSize) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 7) {
-                    Text(reply.author).font(.app(14, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    MemberLink(name: reply.author, avatar: reply.avatar) {
+                        Text(reply.author).font(.app(14, .medium)).foregroundStyle(Color.ink).lineLimit(1)
+                    }
+                    .accessibilityHidden(true)  // The avatar already leads there
                     if reply.isOP {
                         Text(tr("OP")).font(.app(12, .medium)).foregroundStyle(Color.brand).fixedSize()
                     }

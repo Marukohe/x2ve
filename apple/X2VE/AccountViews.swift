@@ -10,11 +10,17 @@ struct AccountSheet: View {
         VStack(spacing: 0) {
             SheetHeader(title: tr("Account"))
             if let account = model.account {
-                VStack(spacing: 10) {
-                    Avatar(url: account.avatar, size: 64)
-                    Text(account.username).font(.app(18, .semibold)).foregroundStyle(Color.ink)
+                Button { MemberLink.avatars[account.username] = account.avatar; go(.member(account.username)) } label: {
+                    VStack(spacing: 10) {
+                        Avatar(url: account.avatar, size: 64)
+                        HStack(spacing: 5) {
+                            Text(account.username).font(.app(18, .semibold)).foregroundStyle(Color.ink)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
+                        }
+                    }
+                    .padding(.vertical, 14).padding(.horizontal, 30).contentShape(Rectangle())
                 }
-                .padding(.vertical, 14)
+                .buttonStyle(.plain).accessibilityLabel(tr("\(account.username)'s page"))
                 ActionList(items: [
                     ActionItem(icon: "bell", title: tr("Notifications"), detail: model.unread > 0 ? "\(model.unread)" : nil) { go(.notifications) },
                     ActionItem(icon: "bookmark", title: tr("Favorites")) { go(.favorites) },
@@ -118,6 +124,7 @@ struct NotificationsView: View {
                 ForEach(store.items.filter { !account.isBlocked($0.author) }) { item in
                     if let topic = item.topicID {
                         NavigationLink(value: Route.topic(topic)) { row(item) }.buttonStyle(RowButtonStyle())
+                            .memberTarget(item.author, avatar: item.avatar)
                     } else { row(item) }
                     Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
                 }

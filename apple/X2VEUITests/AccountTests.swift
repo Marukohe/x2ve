@@ -219,6 +219,39 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.contains(#""content": "**big**\r\n\r\n- one\r\n- two", "parent": """#), log)
     }
 
+    func testMemberPage() async throws {
+        launch()
+        tap("ann 的主页")  // The avatar in the list, not the row
+        see("第 42 号会员 · 2015-06-01 加入")
+        see("Hello there")
+        see("Mock / Tester")
+        see("I write about tests.")
+        see("ann-hub")
+        see("Mock topic")
+        shot("member-topics")
+        tap("回复")
+        see("Written by ann")
+        see("3 天前")
+        shot("member-replies")
+        app.staticTexts["Written by ann"].firstMatch.tap()
+        see("Body of the topic")
+        tap("bob 的主页")  // A reply's avatar
+        see("对方隐藏了主题列表")
+        shot("member-hidden")
+        tap("更多")
+        shot("member-actions")
+        tap("屏蔽 bob")
+        see("你已屏蔽这位用户")
+        shot("member-blocked")
+        tap("取消屏蔽")
+        see("对方隐藏了主题列表")
+
+        // Links to other sites open a web page inside the app.
+        launch("member/ann")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ann-hub")).firstMatch.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+    }
+
     func testReportAndBlock() async throws {
         launch("t/7")
         see("Buy my things")

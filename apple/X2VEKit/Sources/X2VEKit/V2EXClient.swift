@@ -74,6 +74,22 @@ public struct V2EXClient: Sendable {
         return nodes
     }
 
+    public func member(_ name: String) async throws -> Member {
+        let path = "/member/\(Self.escape(name))"
+        let data = try await load(path)
+        let result = try PageParser.member(String(decoding: data, as: UTF8.self))
+        store(data, for: path)
+        return result
+    }
+
+    public func cachedMember(_ name: String) async -> Member? {
+        cached("/member/\(Self.escape(name))").flatMap { try? PageParser.member(String(decoding: $0, as: UTF8.self)) }
+    }
+
+    public func memberReplies(_ name: String, page: Int = 1) async throws -> MemberReplyPage {
+        try PageParser.memberReplies(await html("/member/\(Self.escape(name))/replies?p=\(page)"))
+    }
+
     public func notifications(page: Int = 1) async throws -> NotificationPage {
         try PageParser.notifications(await html("/notifications?p=\(page)"))
     }
