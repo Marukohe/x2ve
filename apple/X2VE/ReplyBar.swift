@@ -52,11 +52,17 @@ final class ReplyState {
         opening = Task {
             // The sheet this came from is still closing and may take the focus back, so make sure the keyboard stays.
             var steady = 0, missing = 0, retries = 0
-            for _ in 0..<30 where steady < 3 {
+            for _ in 0..<30 where steady < 6 {
                 try? await Task.sleep(for: .milliseconds(100))
                 if Task.isCancelled { return }
                 guard sheetIsGone else { continue }
-                if editor.hasKeyboard { steady += 1; missing = 0; continue }
+                if editor.hasKeyboard {
+                    steady += 1
+                    missing = 0
+                    // Show the reply being answered right above the keyboard.
+                    if steady == 3 { scroll?(reply.id) }
+                    continue
+                }
                 steady = 0
                 missing += 1
                 // Lost focus can be taken back at once. With focus, the keyboard may just be slow, so give it time;
@@ -68,8 +74,6 @@ final class ReplyState {
                 }
             }
             opening = nil
-            // Show the reply being answered right above the keyboard.
-            if parent == reply { scroll?(reply.id) }
         }
         focus()
     }
