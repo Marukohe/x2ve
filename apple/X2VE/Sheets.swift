@@ -49,7 +49,7 @@ struct NodesSheet: View {
         HStack(spacing: 0) {
             Button { dismiss(); app.select(.node(node.ref)) } label: {
                 HStack(spacing: 12) {
-                    NodeTile(title: node.title)
+                    NodeIcon(node: node.ref)
                     Text(node.title).font(.app(16)).foregroundStyle(Color.ink).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(node.topics.formatted()).font(.app(13)).monospacedDigit().foregroundStyle(Color.soft)

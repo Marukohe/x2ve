@@ -22,7 +22,7 @@ struct Sidebar: View {
                     }
                     Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 10)
                     ForEach(app.pinned) { node in
-                        row(.node(node)) { NodeTile(title: node.title) }
+                        row(.node(node)) { NodeIcon(node: node) }
                     }
                     Button { app.showsNodes = true } label: {
                         HStack(spacing: 6) {
@@ -84,23 +84,6 @@ struct Sidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// Nodes have no common icons, so use the first character of the name and a fixed color.
-struct NodeTile: View {
-    let title: String
-
-    private var hue: Double {
-        Double(title.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % 360) / 360
-    }
-
-    var body: some View {
-        Text(String(title.prefix(1)).uppercased())
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: 26, height: 26)
-            .background(Color(hue: hue, saturation: 0.55, brightness: 0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .accessibilityHidden(true)
     }
 }
 
