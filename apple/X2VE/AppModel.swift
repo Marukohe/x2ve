@@ -53,8 +53,7 @@ final class AppModel {
     var showsSettings = false
     var showsSignIn = false
     var showsAccount = false
-    /// Unsent replies, kept until the app quits.
-    @ObservationIgnored var drafts: [String: String] = [:]
+    @ObservationIgnored let drafts = ReplyDrafts()
     private var read: [Int] { didSet { save(read, "read") } }
 
     init() {

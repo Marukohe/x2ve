@@ -62,6 +62,10 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 | Favorite, report | GET the address found on the topic page: `/favorite`, `/unfavorite` or `/report` + `/topic/{id}?once=` |
 | Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor` |
 
+- Ask for JSON when posting a reply (`Accept: application/json`, `X-Requested-With: XMLHttpRequest`), as the site's own page does. The answer is `{success, message}`.
+- V2EX renders every reply as Markdown. Offer buttons for the common marks, continue lists on Enter, and turn smart quotes and dashes off. After `@name`, put a blank line before text that starts with a list, quote, heading or code block.
+- Preview with POST `/preview/markdown` and `text`, `reply=1`, `topic_content=1`: the same renderer, answering with HTML. A single `span.gray` is a refusal, not a preview.
+- The reply field stays on the topic screen, on top of the keyboard. Opening it must not redraw the topic.
 - Never repeat an action automatically. If the connection breaks after sending, say that it may have gone through.
 - Always confirm before thanking: it spends coins and cannot be undone.
 - Blocking is local and works signed out. It hides a user's topics, replies and notifications.

@@ -121,6 +121,16 @@ extension PageParser {
         return fields
     }
 
+    /// A rendered preview. The site answers with one gray line when it refuses, for example if the text is too long.
+    static func preview(_ html: String) throws -> [Block] {
+        let doc = try SwiftSoup.parse("<div class=\"reply_content\"><div class=\"markdown_body\">" + html + "</div></div>")
+        guard let body = try doc.select(".reply_content").first() else { throw V2EXError.unreadable }
+        if let box = body.children().first(), box.children().count == 1, let note = box.children().first(), note.tagName() == "span", note.hasClass("gray") {
+            throw V2EXError.rejected(try note.text())
+        }
+        return RichParser.parse(body)
+    }
+
     /// The site's own error message on a page, if there is one.
     static func problem(_ html: String) -> String? {
         guard html.contains("problem"), let doc = try? SwiftSoup.parse(html),

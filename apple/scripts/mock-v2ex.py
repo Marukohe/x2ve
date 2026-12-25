@@ -3,7 +3,7 @@
 Hand-written after the site's public scripts and other clients, not captured from a signed-in page.
 Received actions are written to a file. GET /reset starts over.
 """
-import json, struct, sys, zlib
+import json, pathlib, re, struct, sys, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -47,6 +47,11 @@ def topic(id, signed_in, problem=""):
         html += (f'<form method="post" action="/t/{id}"><textarea name="content"></textarea><input type="hidden" name="once" value="{o}">'
                  '<input type="hidden" name="reply_parent_id" value=""></form>')
     return html
+
+def long_topic(signed_in):
+    """A sample topic with 100 replies, for checking that the interface stays smooth."""
+    html = (pathlib.Path(__file__).parents[2] / "spec/fixtures/topic-paged.html").read_text()
+    return html + f'<a href="/signout?once={S["once"]}"></a>' if signed_in else html
 
 def notice(id, words, body=""):
     payload = f'<div class="payload">{body}</div>' if body else ''
@@ -104,6 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(page(False, '<a href="/signin/human">I am human</a>' if S["check"] else signin()))
         if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path == "/t/7": return self.send(page(me, topic(7, me)))
+        if path == "/t/100": return self.send(long_topic(me))
         if not me: return self.redirect("/signin")
         if path == "/t/8": return self.send(page(me, topic(8, me)))
         if path == "/poll_once": return self.send(str(S["once"]))
@@ -137,12 +143,22 @@ class Handler(BaseHTTPRequestHandler):
             if ok and path.startswith("/thank/topic/"): S["thanked"] = True
             elif ok: S["thanked_replies"].append(int(path.split("/")[-1]))
             return self.send(json.dumps({"success": ok, "once": S["once"], "message": "" if ok else "Bad token"}), kind="application/json")
+        if path == "/preview/markdown":
+            text = form["text"][0]
+            if "too long" in text: return self.send('<span class="gray">This is too long</span>')
+            bold = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+            items = "".join(f"<li>{line[2:]}</li>" for line in bold.splitlines() if line.startswith("- "))
+            return self.send("<p>" + "<br>".join(l for l in bold.splitlines() if not l.startswith("- ")) + "</p>" + (f"<ul>{items}</ul>" if items else ""))
         if path == "/t/7":
             ok = self.used(form)
+            wants_json = "json" in (self.headers.get("Accept") or "")
             text = form["content"][0]; parent = form["reply_parent_id"][0]
             self.log(path=path, ok=ok, content=text, parent=parent)
+            if "too fast" in text and wants_json:
+                return self.send(json.dumps({"success": False, "once": S["once"], "message": "You are replying too fast"}), kind="application/json")
             if "too fast" in text: return self.send(page(True, topic(7, True, "You are replying too fast")))
             S["replies"].append((20 + len(S["replies"]), "me", text, int(parent) if parent else None))
+            if wants_json: return self.send(json.dumps({"success": True, "reply_id": 20, "url": "/t/7#reply4"}), kind="application/json")
             return self.redirect("/t/7#reply4")
         self.send("", 404)
 

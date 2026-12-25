@@ -98,7 +98,8 @@ final class ReadingTests: XCTestCase {
     /// A selection must span paragraphs and lists.
     func testSelectAcrossParagraphs() {
         launch("t/1267346")
-        let body = app.textViews.firstMatch
+        // The reply field is a text view as well.
+        let body = app.textViews.matching(NSPredicate(format: "value CONTAINS '背景'")).firstMatch
         XCTAssertTrue(body.waitForExistence(timeout: 20))
         let text = body.value as? String ?? ""
         XCTAssertTrue(text.contains("背景") && text.contains("范琳"), text)

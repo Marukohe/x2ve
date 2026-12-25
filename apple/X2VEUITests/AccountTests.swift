@@ -168,20 +168,12 @@ final class AccountTests: XCTestCase {
         shot("composer")
         app.buttons["send-reply"].tap()
         see("You are replying too fast")
-        editor.typeText(" & 50% + ok")
         // The mock refuses anything containing "too fast", so write something else.
-        editor.press(forDuration: 1.2)
-        if app.menuItems["全选"].waitForExistence(timeout: 3) { app.menuItems["全选"].tap() }
-        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 25) + "a & 50% + b")
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "a & 50% + b")
         app.buttons["send-reply"].tap()
         see("回复已发送")
         see("a & 50% + b")
         shot("replied")
-
-        tap("写回复")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        editor.typeText("One\nTwo\nThree")
-        shot("reply-topic")
 
         log = try await get("/log")
         let sent = log.split(separator: "\n").map(String.init)
@@ -189,6 +181,42 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(sent.filter { $0.contains("/thank/topic/7") }.count, 1, log)
         XCTAssertEqual(sent.filter { $0.contains("/thank/reply/12") }.count, 1, log)
         XCTAssertTrue(sent.last?.contains(#""content": "@bob a & 50% + b", "parent": "12""#) == true, log)
+    }
+
+    func testFormattingAndPreview() async throws {
+        launch("t/7")
+        see("Body of the topic")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        let editor = app.textViews["reply-text"]
+        editor.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        shot("bar-empty")
+        tap("粗体")
+        editor.typeText("big")
+        XCTAssertEqual(editor.value as? String, "**big**")
+        // Past the closing marker, then a list that goes on by itself.
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        editor.typeText("\n")
+        tap("无序列表")
+        editor.typeText("one\ntwo")
+        XCTAssertEqual(editor.value as? String, "**big**\n\n- one\n- two")
+        shot("bar-writing")
+        tap("预览")
+        XCTAssertTrue(app.buttons["继续编辑"].waitForExistence(timeout: 5))
+        let preview = app.textViews.matching(NSPredicate(format: "value CONTAINS 'one' AND NOT value CONTAINS '**'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        shot("bar-preview")
+        tap("继续编辑")
+        tap("预览")
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        XCTAssertTrue(app.buttons["加入收藏"].waitForExistence(timeout: 5))
+        let log = try await get("/log")
+        XCTAssertTrue(log.contains(#""content": "**big**\r\n\r\n- one\r\n- two", "parent": """#), log)
     }
 
     func testReportAndBlock() async throws {

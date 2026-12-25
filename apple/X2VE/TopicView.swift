@@ -106,7 +106,7 @@ struct TopicView: View {
     @State private var showsActions = false
     @State private var focused: Reply?
     @State private var selected: Reply?
-    @State private var draft: ReplyDraft?
+    @State private var reply: ReplyState
     @State private var thanking: Thanks?
     @State private var problem: String?
     @State private var notice: String?
@@ -115,17 +115,18 @@ struct TopicView: View {
 
     private enum Thanks { case topic, reply(Reply) }
 
-    init(id: Int) { _store = State(initialValue: TopicStore(id: id)) }
+    init(id: Int) {
+        _store = State(initialValue: TopicStore(id: id))
+        _reply = State(initialValue: ReplyState(topic: id))
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
-            page.onChange(of: draft?.id) {
-                guard let parent = draft?.parent else { return }
-                Task {
-                    // Once the keyboard is up, show the reply being answered right above it.
-                    try? await Task.sleep(for: .milliseconds(700))
-                    withAnimation { proxy.scrollTo(parent.id, anchor: .bottom) }
-                }
+            page.onAppear {
+                reply.drafts = app.drafts
+                reply.loadDraft()
+                reply.scroll = { id in withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
             }
         }
     }
@@ -163,9 +164,10 @@ struct TopicView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if let draft {
-                ReplyBar(draft: draft) { self.draft = nil } sent: { show(tr("Reply sent")); Task { await store.refresh() } }.id(draft.id)
-            } else if store.topic != nil { actionBar }
+            if store.topic != nil {
+                ReplyBar(state: reply, signIn: account.account == nil ? { app.showsSignIn = true } : nil) { topicActions }
+                    .overlay(alignment: .top) { noticeLabel }
+            }
         }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
         .onChange(of: account.blocked) { store.arrange() }
@@ -175,14 +177,14 @@ struct TopicView: View {
             }
             .environment(app).sheetStyle().presentationDetents([.height(ActionList.height(6))])
         }
-        .sheet(item: $selected) { reply in
-            ReplyActions(reply: reply, hasThread: store.conversation.thread(of: reply).count > 1) { action in
+        .sheet(item: $selected, onDismiss: { if reply.parent != nil { reply.focus() } }) { target in
+            ReplyActions(reply: target, hasThread: store.conversation.thread(of: target).count > 1) { action in
                 selected = nil
                 switch action {
-                case .reply: signedIn { draft = ReplyDraft(topic: store.id, parent: reply) }
-                case .thank: signedIn { thanking = .reply(reply) }
-                case .conversation: focused = reply
-                case .block: block(reply.author)
+                case .reply: signedIn { reply.answer(target) }
+                case .thank: signedIn { thanking = .reply(target) }
+                case .conversation: focused = target
+                case .block: block(target.author)
                 }
             }
             .sheetStyle().presentationDetents([.height(ActionList.height(4))])
@@ -207,16 +209,10 @@ struct TopicView: View {
         }
     }
 
-    private var actionBar: some View {
+    @ViewBuilder
+    private var topicActions: some View {
         let access = store.topic?.access
-        return HStack(spacing: 10) {
-            Button { signedIn { draft = ReplyDraft(topic: store.id) } } label: {
-                Text(tr("Write a reply")).font(.app(15)).foregroundStyle(Color.soft)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 18)
-                    .contentShape(Capsule()).glassCapsule()
-            }
-            .buttonStyle(.plain)
-            if !account.isMe(store.topic?.author ?? "") {
+        if !account.isMe(store.topic?.author ?? "") {
                 RoundButton(icon: access?.thanked == true ? "heart.fill" : "heart",
                             label: access?.thanked == true ? tr("Already thanked") : tr("Thank the author"),
                             tint: access?.thanked == true ? .brand : .ink) { signedIn { thanking = .topic } }
@@ -228,14 +224,14 @@ struct TopicView: View {
                 signedIn { run(nil) { try await store.toggleFavorite() } }
             }
             .disabled(busy)
-        }
-        .padding(.horizontal, 18).padding(.vertical, 8)
-        .overlay(alignment: .top) {
-            if let notice {
-                Text(notice).font(.app(14, .medium)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 10).glassCapsule()
-                    .offset(y: -44).transition(.opacity)
-            }
+    }
+
+    @ViewBuilder
+    private var noticeLabel: some View {
+        if let notice {
+            Text(notice).font(.app(14, .medium)).foregroundStyle(Color.ink)
+                .padding(.horizontal, 16).padding(.vertical, 10).glassCapsule()
+                .offset(y: -44).transition(.opacity)
         }
     }
 

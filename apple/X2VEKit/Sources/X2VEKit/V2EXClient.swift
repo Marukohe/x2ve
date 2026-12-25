@@ -153,15 +153,34 @@ public struct V2EXClient: Sendable {
         guard var form = try PageParser.replyForm(page, topic: id) else {
             throw PageParser.problem(page).map(V2EXError.rejected) ?? V2EXError.unreadable
         }
-        form["content"] = text
-        if let parent {
-            // With a real parent the name is enough; otherwise the floor number tells readers which reply is meant.
-            let linked = form["reply_parent_id"] != nil
-            if linked { form["reply_parent_id"] = String(parent.id) }
-            form["content"] = "@\(parent.author) " + (linked ? "" : "#\(parent.floor) ") + text
+        let linked = form["reply_parent_id"] != nil
+        if linked, let parent { form["reply_parent_id"] = String(parent.id) }
+        form["content"] = Self.content(text, to: parent, linked: linked)
+        // The site's own page asks for JSON, which says clearly whether the reply was accepted.
+        struct Answer: Decodable { let success: Bool; let message: String? }
+        let data = try await load("/t/\(id)", form: form, accept: "application/json")
+        if let answer = try? JSONDecoder().decode(Answer.self, from: data) {
+            if !answer.success { throw V2EXError.rejected(answer.message ?? "") }
+            return
         }
-        let result = String(decoding: try await load("/t/\(id)", form: form), as: UTF8.self)
+        let result = String(decoding: data, as: UTF8.self)
         if let problem = PageParser.problem(result) { throw V2EXError.rejected(problem) }
+    }
+
+    /// With a real parent the name is enough; otherwise the floor number tells readers which reply is meant.
+    static func content(_ text: String, to parent: Reply?, linked: Bool) -> String {
+        guard let parent else { return text }
+        let mention = "@\(parent.author)" + (linked ? "" : " #\(parent.floor)")
+        // Lists and the like only work at the start of a line.
+        return mention + (MarkdownEditing.startsWithBlock(text) ? "\n\n" : " ") + text
+    }
+
+    /// The reply as the site would show it, from the same renderer its own preview uses.
+    public func previewReply(_ text: String, to parent: Reply? = nil) async throws -> [Block] {
+        let form = ["text": Self.content(text, to: parent, linked: true), "reply": "1", "topic_content": "1"]
+        do {
+            return try PageParser.preview(String(decoding: try await load("/preview/markdown", form: form, accept: "text/html"), as: UTF8.self))
+        } catch V2EXError.uncertain { throw V2EXError.offline }  // Nothing was posted
     }
 
     private func signedInPage(_ path: String) async throws -> String {
@@ -174,8 +193,8 @@ public struct V2EXClient: Sendable {
 
     private func html(_ path: String) async throws -> String { String(decoding: try await load(path), as: UTF8.self) }
 
-    /// Sends a POST when there is a form.
-    private func load(_ path: String, form: [String: String]? = nil) async throws -> Data {
+    /// Sends a POST when there is a form. `accept` marks a request the site's own scripts would make.
+    private func load(_ path: String, form: [String: String]? = nil, accept: String? = nil) async throws -> Data {
         let origin = Self.origin
         var request = URLRequest(url: URL(string: origin + path)!)
         if let form {
@@ -184,6 +203,10 @@ public struct V2EXClient: Sendable {
             request.setValue(origin, forHTTPHeaderField: "Origin")
             request.setValue(origin + (path.components(separatedBy: "?").first ?? path), forHTTPHeaderField: "Referer")
             request.httpBody = Data(form.map { Self.escape($0.key) + "=" + Self.escape($0.value) }.joined(separator: "&").utf8)
+        }
+        if let accept {
+            request.setValue(accept, forHTTPHeaderField: "Accept")
+            request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         }
         let started = Date()
         let data: Data, response: URLResponse

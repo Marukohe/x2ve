@@ -134,4 +134,53 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(page.items[0].ago, "3 days ago")
         XCTAssertEqual(page.items[0].content.plainText, "@me hi")
     }
+
+    /// Applies an edit; | marks the cursor or both ends of the selection.
+    private func edited(_ marked: String, _ change: (String, NSRange) -> TextEdit?) -> String? {
+        let parts = marked.components(separatedBy: "|"), text = parts.joined() as NSString
+        let selection = NSRange(location: (parts[0] as NSString).length, length: parts.count > 2 ? (parts[1] as NSString).length : 0)
+        guard let edit = change(text as String, selection) else { return nil }
+        let result = NSMutableString(string: text.replacingCharacters(in: edit.range, with: edit.text))
+        if edit.selection.length > 0 { result.insert("|", at: NSMaxRange(edit.selection)) }
+        result.insert("|", at: edit.selection.location)
+        return result as String
+    }
+
+    func testMarkdownEditing() {
+        let bold: (String, NSRange) -> TextEdit? = { MarkdownEditing.wrap($0, $1, with: "**") }
+        let italic: (String, NSRange) -> TextEdit? = { MarkdownEditing.wrap($0, $1, with: "*") }
+        XCTAssertEqual(edited("a |好😀| b", bold), "a **|好😀|** b")
+        XCTAssertEqual(edited("a **|好😀|** b", bold), "a |好😀| b")
+        XCTAssertEqual(edited("a |", bold), "a **|**")
+        XCTAssertEqual(edited("**|a|**", italic), "***|a|***")
+        XCTAssertEqual(edited("*|a|*", italic), "|a|")
+
+        XCTAssertEqual(edited("|x|", MarkdownEditing.code), "`|x|`")
+        XCTAssertEqual(edited("|x\ny|", MarkdownEditing.code), "```\n|x\ny|\n```\n")
+        XCTAssertEqual(edited("|", MarkdownEditing.link), "[|]()")
+        XCTAssertEqual(edited("|name|", MarkdownEditing.link), "[name](|)")
+        XCTAssertEqual(edited("|https://a.b|", MarkdownEditing.link), "[|](https://a.b)")
+
+        let bullets: (String, NSRange) -> TextEdit? = { MarkdownEditing.toggle(.bullets, $0, $1) }
+        XCTAssertEqual(edited("|", bullets), "- |")
+        XCTAssertEqual(edited("text\n|a\nb|", bullets), "text\n\n- a\n- b|")
+        XCTAssertEqual(edited("|- a\n- b|", bullets), "a\nb|")
+        XCTAssertEqual(edited("|- a\n- b|", { MarkdownEditing.toggle(.numbers, $0, $1) }), "1. a\n2. b|")
+        XCTAssertEqual(edited("a|", { MarkdownEditing.toggle(.quote, $0, $1) }), "> a|")
+
+        XCTAssertEqual(edited("- a|", MarkdownEditing.newline), "- a\n- |")
+        XCTAssertEqual(edited("9. a|b", MarkdownEditing.newline), "9. a\n10. |b")
+        XCTAssertEqual(edited("- a\n- |", MarkdownEditing.newline), "- a\n|")
+        XCTAssertNil(edited("plain|", MarkdownEditing.newline))
+        XCTAssertNil(edited("|- a", MarkdownEditing.newline))
+    }
+
+    func testReplyContentAndPreview() throws {
+        let bob = Reply(id: 1, floor: 2, author: "bob", avatar: nil, isOP: false, date: nil, thanks: 0, content: [])
+        XCTAssertEqual(V2EXClient.content("hi", to: bob, linked: true), "@bob hi")
+        XCTAssertEqual(V2EXClient.content("- a\n- b", to: bob, linked: false), "@bob #2\n\n- a\n- b")
+        XCTAssertEqual(V2EXClient.content("- a", to: nil, linked: true), "- a")
+        XCTAssertEqual(try PageParser.preview("<p>a</p>\n<ul><li>b</li></ul>").count, 2)
+        XCTAssertThrowsError(try PageParser.preview("<span class=\"gray\">Too long</span>")) { XCTAssertEqual($0 as? V2EXError, .rejected("Too long")) }
+    }
 }
