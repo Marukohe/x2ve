@@ -37,6 +37,9 @@ struct WindowAppearance: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             window?.overrideUserInterfaceStyle = style
+            #if targetEnvironment(macCatalyst)
+            window?.windowScene?.sizeRestrictions?.minimumSize = CGSize(width: 820, height: 560)
+            #endif
         }
     }
 }
@@ -47,6 +50,14 @@ extension Font {
     static func app(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         .system(size: UIFontMetrics.default.scaledValue(for: size * Settings.shared.textScale), weight: weight, design: design)
     }
+}
+
+enum Platform {
+    #if targetEnvironment(macCatalyst)
+    static let isMac = true
+    #else
+    static let isMac = false
+    #endif
 }
 
 @MainActor

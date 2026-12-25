@@ -94,6 +94,15 @@ final class AppModel {
         if Layout.shared.isWide, route.isList { list = route; selections += 1 } else { path = [route] }
     }
 
+    var listTitle: String {
+        switch list {
+        case .node(let node): node.title
+        case .favorites: tr("Favorites")
+        case .notifications: tr("Notifications")
+        default: feed.title
+        }
+    }
+
     /// Moves lists between the stack and their own column, so resizing the window keeps the user's place.
     func layoutChanged(isWide: Bool) {
         if isWide, let first = path.first, first.isList { list = first; path.removeFirst() }

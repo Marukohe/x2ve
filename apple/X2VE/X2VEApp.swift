@@ -11,7 +11,16 @@ struct X2VEApp: App {
                 .background(WindowAppearance(style: Settings.shared.appearance.style))
                 .tint(.brand)
         }
+        .defaultSize(windowSize)
         .commands { menus }
+    }
+
+    private var windowSize: CGSize {
+        #if DEBUG && targetEnvironment(macCatalyst)
+        MacTour.size
+        #else
+        CGSize(width: 1240, height: 820)
+        #endif
     }
 
     @CommandsBuilder
@@ -46,8 +55,8 @@ struct RootView: View {
             }
         }
         .onChange(of: isWide, initial: true) { Layout.shared.isWide = isWide; app.layoutChanged(isWide: isWide) }
-        .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle() }
-        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle() }
+        .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle().macSheet(height: 640) }
+        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 540) }
         .onChange(of: app.drawerOpen) { _, open in
             guard open else { return }
             Task {
@@ -64,6 +73,9 @@ struct RootView: View {
             AccountSheet { app.show($0) }.sheetStyle().sheetHeight(400)
         }
         #if DEBUG
+        #if targetEnvironment(macCatalyst)
+        .task { if MacTour.isOn { await MacTour(app: app).run() } }
+        #endif
         .task { if Perf.name != nil { await Perf(app: app).run() } else { openDebugRoute() } }
         #endif
     }

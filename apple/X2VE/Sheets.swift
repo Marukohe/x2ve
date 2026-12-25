@@ -126,9 +126,11 @@ struct SettingsSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16).cardSurface()
 
                     VStack(spacing: 0) {
-                        Toggle(tr("Haptics"), isOn: $settings.haptics).tint(.brand)
-                            .padding(.horizontal, 16).frame(minHeight: 54)
-                        Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16)
+                        if !Platform.isMac {
+                            Toggle(tr("Haptics"), isOn: $settings.haptics).tint(.brand)
+                                .padding(.horizontal, 16).frame(minHeight: 54)
+                            Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16)
+                        }
                         Button {
                             V2EXClient.shared.clearCache()
                             Haptics.light()

@@ -137,6 +137,8 @@ private struct ContentLinks: ViewModifier {
             .environment(\.openURL, OpenURLAction { url in
                 if let route = route(url) { open(route); return .handled }
                 guard ["http", "https"].contains(url.scheme?.lowercased()) else { return .systemAction }
+                // On a Mac the browser is right there.
+                if Platform.isMac { return .systemAction }
                 page = Identified(url: url)
                 return .handled
             })

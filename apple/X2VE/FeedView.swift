@@ -100,6 +100,13 @@ struct FeedView: View {
         .navigationTitle(feed.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // A mouse cannot pull to refresh.
+            if Platform.isMac {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await store.refresh(feed) } } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Color.ink) }
+                        .accessibilityLabel(tr("Refresh"))
+                }
+            }
             if case .node(let node) = feed {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { app.togglePin(node) } label: {

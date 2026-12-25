@@ -40,6 +40,12 @@ extension View {
         environment(\.openRoute, open).contentLinks(open: open)
     }
 
+    /// Scrolling sheets have no height of their own, which makes the Mac pick a very small one.
+    @ViewBuilder
+    func macSheet(height: CGFloat) -> some View {
+        if Platform.isMac { frame(width: 480, height: height) } else { self }
+    }
+
     /// A sheet exactly as high as its content: at the bottom of a phone, a small card in the middle of a wide window.
     func sheetHeight(_ height: CGFloat) -> some View { modifier(SheetHeight(height: height)) }
 }
@@ -108,7 +114,17 @@ struct SplitRoot: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0; if $0 < 1000 { columns = .doubleColumn } }
+        #if targetEnvironment(macCatalyst)
+        // The window's title stands over the list.
+        .onChange(of: app.listTitle, initial: true) { _, title in
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { scene.title = title }
+        }
+        #endif
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
+            // Only when crossing the line, so that hiding the sidebar by hand lasts.
+            if width == 0 || (new < 1000) != (width < 1000) { columns = new < 1000 ? .doubleColumn : .all }
+            width = new
+        }
         // Without room for all three, the sidebar lies over the list, so put it away after a choice.
         .onChange(of: app.selections) { if width < 1000 { withAnimation { columns = .doubleColumn } } }
         .task {

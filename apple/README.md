@@ -1,7 +1,7 @@
 # x2ve · Apple
 
 - `X2VEKit/`: parsing, networking, caching and reply relations, with no interface code. Conventions are in `../spec/README.md`.
-- `X2VE/`: SwiftUI interface for iPhone and iPad (iOS 17+). `Layout.swift` picks the drawer or the three columns.
+- `X2VE/`: SwiftUI interface for iPhone, iPad (iOS 17+) and Mac (macOS 14+, Mac Catalyst). `Layout.swift` picks the drawer or the three columns; `Platform.isMac` marks what differs on a Mac.
 - `X2VEUITests/`: `ReadingTests` uses the real network. `AccountTests` signs in and acts only against `scripts/mock-v2ex.py`; never test actions on the real site. On the iOS 27 simulator, typing in a field with autocorrection deadlocks, so turn it off for new fields.
 
 The scripts sync the project to a Mac over ssh and build there, so it can be edited on any system. Name the Mac first, for example `export MAC_BUILD_HOST=mac`:
@@ -11,7 +11,11 @@ scripts/remote.sh 'cd apple/X2VEKit && swift test'                       # Core 
 scripts/remote.sh 'apple/scripts/uitest.sh dark'                         # UI tests, exports screenshots
 scripts/remote.sh 'DEVICE=x2ve-ipad MODEL="iPad Pro 13-inch (M5)" ONLY=WideTests apple/scripts/uitest.sh light'  # On an iPad
 scripts/remote.sh 'apple/scripts/shots.sh "iPhone 17" light home t/123'  # Screenshots of given screens
+scripts/remote.sh 'apple/scripts/mac.sh Release'                         # Mac app, signed for that Mac only
+scripts/remote.sh 'apple/scripts/mac-shots.sh light'                     # Pictures of the Mac app, even while the Mac is locked
 ```
+
+`mac-shots.sh` leaves separate pictures of the title bar, page and sheet; `scripts/join-mac-shots.py` joins them.
 
 Interface text lives in `X2VE/Localizable.xcstrings`, keyed by the English text and read through `tr()`. `scripts/check-strings.py` reports missing, unused or mismatched strings.
 
