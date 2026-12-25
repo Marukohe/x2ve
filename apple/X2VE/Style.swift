@@ -90,8 +90,15 @@ extension View {
         background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
+    /// Since iOS 26 a short sheet floats just inside the screen edge, and the system matches its corners to the screen's.
+    /// A fixed radius would leave the bottom corners cut off by the display.
+    @ViewBuilder
     func sheetStyle() -> some View {
-        presentationCornerRadius(32).presentationBackground(Color.grouped)
+        if #available(iOS 26, *) {
+            presentationBackground(Color.grouped)
+        } else {
+            presentationCornerRadius(32).presentationBackground(Color.grouped)
+        }
     }
 }
 
