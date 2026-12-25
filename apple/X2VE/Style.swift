@@ -14,6 +14,9 @@ extension Color {
     static let grouped = pair(0xF7F7F7, 0x1E1E1E)
     static let card = pair(0xFFFFFF, 0x2A2A2C)
     static let selected = pair(0xE9E9EA, 0x3B3B3D)
+    /// The groove and the knob of a switch between options.
+    static let track = pair(0xE9E9EC, 0x202022)
+    static let thumb = pair(0xFFFFFF, 0x4A4A4E)
     static let subtle = pair(0xF2F2F3, 0x202022)
     static let hairline = pair(0xE8E8EA, 0x2C2C2E)
     static let ink = pair(0x18181B, 0xF2F2F5)

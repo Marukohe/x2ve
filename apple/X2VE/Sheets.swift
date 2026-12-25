@@ -180,13 +180,15 @@ struct Pills<Value: Equatable>: View {
                     Text(option.title).font(.app(14, isSelected ? .semibold : .regular))
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(isSelected ? Color.selected : .clear, in: Capsule())
+                        .background {
+                            if isSelected { Capsule().fill(Color.thumb).shadow(color: .black.opacity(0.12), radius: 3, y: 1) }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(4).background(Color.subtle, in: Capsule())
+        .padding(4).background(Color.track, in: Capsule())
     }
 }
