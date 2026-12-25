@@ -171,6 +171,7 @@ struct TopicView: View {
         }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
         .onChange(of: account.blocked) { store.arrange() }
+        .onChange(of: app.path) { reply.pause() }
         .sheet(isPresented: $showsActions) {
             TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "", onlyOP: $onlyOP) {
                 run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }

@@ -219,6 +219,49 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.contains(#""content": "**big**\r\n\r\n- one\r\n- two", "parent": """#), log)
     }
 
+    /// Leaving a topic while writing once left the bar under the keyboard on return.
+    func testReplyBarStaysAboveKeyboard() async throws {
+        launch("t/100")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        let editor = app.textViews["reply-text"], keyboard = app.keyboards.firstMatch, send = app.buttons["send-reply"]
+        func write(_ name: String, line: UInt = #line) {
+            editor.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), name, line: line)
+            Thread.sleep(forTimeInterval: 1.5)
+            shot("kb-" + name)
+            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY + 2, name, line: line)
+        }
+        func leave() {
+            app.buttons["shadow_finch 的主页"].firstMatch.tap()
+            see("第 42 号会员")
+        }
+        write("1-open")
+        leave()
+        app.navigationBars.buttons.firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("kb-2-back")
+        XCTAssertFalse(keyboard.exists)
+        write("3-again")
+        editor.typeText("draft")
+        leave()
+        try TouchPath.drag([CGPoint(x: 2, y: 400), CGPoint(x: 330, y: 400)])
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("kb-4-swipe")
+        XCTAssertFalse(keyboard.exists)
+        XCTAssertEqual(editor.value as? String, "draft")
+        write("5-draft")
+        // A back swipe that is cancelled, and a drag that pushes the keyboard down and up again
+        try TouchPath.drag([CGPoint(x: 2, y: 300), CGPoint(x: 250, y: 300), CGPoint(x: 20, y: 300)], step: 0.8)
+        Thread.sleep(forTimeInterval: 1)
+        write("6-cancelled")
+        let top = keyboard.frame.minY
+        try TouchPath.drag([CGPoint(x: 200, y: top - 200), CGPoint(x: 200, y: top + 100), CGPoint(x: 200, y: top - 60)])
+        Thread.sleep(forTimeInterval: 1)
+        write("7-dragged")
+    }
+
     func testMemberPage() async throws {
         launch()
         tap("ann 的主页")  // The avatar in the list, not the row

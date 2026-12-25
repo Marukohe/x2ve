@@ -16,6 +16,7 @@ final class ReplyState {
     private(set) var error: String?
     fileprivate(set) var isFocused = false
     fileprivate(set) var height: CGFloat = 0
+    @ObservationIgnored private var isPausing = false
     @ObservationIgnored let editor = ReplyEditor()
     @ObservationIgnored var drafts: ReplyDrafts?
     @ObservationIgnored var scroll: ((Int) -> Void)?
@@ -57,12 +58,21 @@ final class ReplyState {
         editor.resignFirstResponder()
     }
 
+    /// Hides the keyboard before another screen covers this one, keeping the draft and the reply being answered.
+    /// Otherwise UIKit brings the keyboard back on return without SwiftUI noticing, and it covers the bar.
+    func pause() {
+        guard editor.isFirstResponder else { return }
+        isPausing = true
+        editor.resignFirstResponder()
+        isPausing = false
+    }
+
     fileprivate func focusChanged(_ focused: Bool) {
         withAnimation(.snappy(duration: 0.25)) {
             isFocused = focused
             if focused { isActive = true }
             // Hiding the keyboard closes an empty bar, all in one movement.
-            else if isEmpty, !isSending, error == nil {
+            else if isEmpty, !isSending, error == nil, !(isPausing && parent != nil) {
                 isActive = false
                 if parent != nil { parent = nil; loadDraft() }
             }
