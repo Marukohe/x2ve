@@ -45,6 +45,7 @@ final class AccountTests: XCTestCase {
     private func signIn(name: String = "me", password: String = "right") {
         let fields = [app.textFields["用户名"], app.secureTextFields["密码"], app.textFields["图中的验证码"]]
         XCTAssertTrue(fields[0].waitForExistence(timeout: 20))
+        shot("form")
         for (field, text) in zip(fields, [name, password, "abcd"]) {
             field.tap()
             // Secure fields clear themselves when edited again; the name stays after a failed attempt.

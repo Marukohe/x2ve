@@ -184,6 +184,9 @@ struct SignInSheet: View {
         model.step == .code ? !code.isEmpty : !name.isEmpty && !password.isEmpty && (model.captcha == nil || !captcha.isEmpty)
     }
 
+    /// Fits the form, so the sheet sits at the bottom within reach. It stays the same while loading to avoid jumping.
+    private var height: CGFloat { model.problem == nil ? 396 : 430 }
+
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(title: tr("Sign in to V2EX"))
@@ -200,12 +203,14 @@ struct SignInSheet: View {
                 }
             }
         }
+        .presentationDetents([model.step == .page ? .large : .height(height)])
         .onAppear { model.start() }
         .onChange(of: model.isDone) { Haptics.light(); dismiss() }
         .onChange(of: model.step) { _, step in
             if step == .form {
                 captcha = ""  // Every attempt gets a new image
-                focus = name.isEmpty ? .name : password.isEmpty ? .password : .captcha
+                // At first, wait for a tap: the keyboard would push the sheet to the top of the screen.
+                if !name.isEmpty { focus = password.isEmpty ? .password : .captcha }
             } else if step == .code { code = ""; focus = .code }
         }
     }
@@ -218,7 +223,7 @@ struct SignInSheet: View {
                 ProgressView()
                 Text(tr("Connecting to V2EX")).font(.app(14)).foregroundStyle(Color.soft)
             }
-            .padding(.top, 120)
+            .padding(.top, 110)
         case .failed(let message): StatusView(title: message) { model.start() }
         case .form, .code: ScrollView { form }.scrollDismissesKeyboard(.interactively)
         case .page: EmptyView()
