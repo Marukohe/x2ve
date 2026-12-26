@@ -4,6 +4,8 @@
 
 An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Android, with a native interface on each.
 
+**[Preview](preview/README.md)** on every platform, in light and dark
+
 - Read home tabs, nodes, topics and member pages without signing in
 - Replies shown as threads, with their floor numbers
 - Reply in Markdown, thank, favorite, block and report
