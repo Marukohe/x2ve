@@ -166,13 +166,15 @@ struct SplitRoot: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(isSmall: isCompact).background(Color.grouped)
-                .overlay(alignment: .trailing) { SidebarHandle(width: $sidebarWidth) }
+                .overlay(alignment: .trailing) { SidebarHandle() }
                 .background(SidebarWidth(width: sidebarWidth))
                 // Beside a Mac's window buttons there is no room for it, and it would end up in the page's overflow menu.
                 .toolbar(removing: Platform.isMac && isCompact && columns == .all ? .sidebarToggle : nil)
-                .navigationTitle(isCompact ? "" : "x2ve").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(Platform.isMac && !isCompact ? "x2ve" : "").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if !isCompact {
+                        // The system would centre a title in the room the buttons leave.
+                        if !Platform.isMac { SidebarName() }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { app.showsNodes = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Color.ink) }
                                 .accessibilityLabel(tr("Find a node"))
@@ -230,9 +232,26 @@ struct SplitRoot: View {
     }
 }
 
+/// The app's name, in line with the rows below it.
+private struct SidebarName: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: .topBarLeading) { name }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { name }
+        }
+    }
+
+    private var name: some View {
+        Text("x2ve").font(.app(20, .semibold)).foregroundStyle(Color.ink).fixedSize().accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// The sidebar is either a strip of icons or has names of any width in `named`.
 enum SidebarSize {
     static let key = "sidebarWidth"
+    /// The last width with names, to return to from the icons.
+    static let namedKey = "sidebarNamedWidth"
     static let compact = 76.0
     static let standard = Platform.isMac ? 200.0 : 220.0
     static let named = 170.0...320.0
@@ -287,6 +306,29 @@ final class SidebarResize {
         self.link = link
     }
 
+    /// Lets go of the edge.
+    func finish() {
+        let target = SidebarSize.nearest(width)
+        settle(at: target) { [self] in
+            store(target)
+            if target != SidebarSize.compact { UserDefaults.standard.set(target, forKey: SidebarSize.namedKey) }
+        }
+    }
+
+    func toggle() {
+        let stored = Self.stored(SidebarSize.key)
+        let target = stored == SidebarSize.compact ? Self.stored(SidebarSize.namedKey) : SidebarSize.compact
+        begin(at: current ?? stored)
+        settle(at: target) { [self] in store(target) }
+    }
+
+    static func stored(_ key: String) -> Double { UserDefaults.standard.object(forKey: key) as? Double ?? SidebarSize.standard }
+
+    private func store(_ width: Double) {
+        controller?.width = width
+        UserDefaults.standard.set(width, forKey: SidebarSize.key)
+    }
+
     /// Where the edge is now, also in the middle of a glide.
     var current: Double? { isActive ? width : nil }
 
@@ -338,8 +380,52 @@ private struct SidebarWidth: UIViewControllerRepresentable {
         controller.apply()
     }
 
-    final class Controller: UIViewController {
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
         var width = SidebarSize.standard
+        private var start = 0.0
+        private lazy var pan: UIPanGestureRecognizer = {
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            return pan
+        }()
+
+        /// On the whole split view, because a finger lands on either side of the edge, and what lies there would take the drag.
+        private func attach() {
+            guard let view = splitViewController?.view, pan.view !== view else { return }
+            view.addGestureRecognizer(pan)
+        }
+
+        @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+            let resize = SidebarResize.shared
+            switch pan.state {
+            case .began:
+                start = resize.current ?? width
+                resize.begin(at: start)
+                pan.setTranslation(.zero, in: pan.view)
+            case .changed: resize.move(to: start + pan.translation(in: pan.view).x)
+            case .ended, .cancelled, .failed: resize.finish()
+            default: break
+            }
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard view.window != nil, let split = gesture.view else { return false }
+            let edge = view.convert(view.bounds, to: split).maxX
+            let beyond = touch.location(in: split).x - edge
+            return edge > 40 && beyond > -Platform.size(24, mac: 10) && beyond < Platform.size(24, mac: 5)
+        }
+
+        /// Up and down still scrolls, and taps still choose a row.
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            let speed = pan.velocity(in: pan.view)
+            return abs(speed.x) > abs(speed.y)
+        }
+
+        /// Scrolling and the split view's own swipe wait until it is clear that this is not a drag of the edge.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
+        }
 
         override func loadView() {
             view = UIView()
@@ -354,7 +440,19 @@ private struct SidebarWidth: UIViewControllerRepresentable {
             apply()
         }
 
-        func apply() { set(SidebarResize.shared.current ?? width) }
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            pan.view?.removeGestureRecognizer(pan)
+        }
+
+        func apply() {
+            attach()
+            set(SidebarResize.shared.current ?? width)
+        }
 
         func set(_ width: Double) {
             guard let split = splitViewController else { return }
@@ -369,52 +467,18 @@ private struct SidebarWidth: UIViewControllerRepresentable {
     }
 }
 
-/// The sidebar's edge: drag to resize, double-tap to switch between icons and names.
+/// The sidebar's edge: double-tap to switch between icons and names. `SidebarWidth.Controller` handles dragging.
 private struct SidebarHandle: View {
-    @Binding var width: Double
-    @State private var start: Double?
-    @AppStorage("sidebarNamedWidth") private var named = SidebarSize.standard
-    private var resize: SidebarResize { .shared }
-
     var body: some View {
-        grip
-            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { drag in
-                    if start == nil {
-                        let from = resize.current ?? width
-                        start = from - drag.translation.width  // So that the edge does not jump by the distance that began the drag
-                        resize.begin(at: from)
-                    }
-                    resize.move(to: (start ?? width) + drag.translation.width)
-                }
-                .onEnded { _ in finish() })
-            .accessibilityElement()
-            .accessibilityLabel(tr("Resize sidebar"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { toggle() }
-    }
-
-    /// The edge itself can be dragged, as in other Mac apps, with nothing drawn on it.
-    private var grip: some View {
+        // As in other Mac apps, nothing is drawn on it.
         Color.clear.frame(width: Platform.size(16, mac: 10)).frame(maxHeight: .infinity).contentShape(Rectangle())
             #if targetEnvironment(macCatalyst)
             .onHover { isOver in if isOver { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             #endif
-            .onTapGesture(count: 2) { toggle() }
-    }
-
-    private func finish() {
-        start = nil
-        let target = SidebarSize.nearest(resize.current ?? width)
-        resize.settle(at: target) {
-            width = target
-            if target != SidebarSize.compact { named = target }
-        }
-    }
-
-    private func toggle() {
-        let target = width == SidebarSize.compact ? named : SidebarSize.compact
-        resize.begin(at: resize.current ?? width)
-        resize.settle(at: target) { width = target }
+            .onTapGesture(count: 2) { SidebarResize.shared.toggle() }
+            .accessibilityElement()
+            .accessibilityLabel(tr("Resize sidebar"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { SidebarResize.shared.toggle() }
     }
 }

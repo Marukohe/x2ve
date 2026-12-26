@@ -93,7 +93,7 @@ final class WideTests: XCTestCase {
         XCTAssertGreaterThan(row.frame.width, 260)
         shot("size-1-wide")
         drag(-100)
-        let named = row.frame.width
+        var named = row.frame.width
         XCTAssertTrue((150...240).contains(named), "\(named)")
         shot("size-2-named")
         handle.doubleTap()
@@ -112,6 +112,42 @@ final class WideTests: XCTestCase {
         drag(-300)
         XCTAssertLessThan(row.frame.width, 80)
         row.tap()
+        // A finger lands on either side of the edge, moves quickly, and rarely goes straight.
+        handle.doubleTap()
+        sleep(1)
+        let window = app.coordinate(withNormalizedOffset: .zero)
+        for (round, offset) in [-20.0, -8, 0, 6, 14, 21].enumerated() {
+            for (distance, name) in [(90.0, "wider"), (-90.0, "narrower")] {
+                let before = row.frame.width, from = window.withOffset(CGVector(dx: handle.frame.maxX + offset, dy: 260 + 60 * Double(round)))
+                from.press(forDuration: 0.01, thenDragTo: from.withOffset(CGVector(dx: distance, dy: 25)), withVelocity: .fast, thenHoldForDuration: 0)
+                sleep(1)
+                let change = row.frame.width - before
+                XCTAssertGreaterThan(distance > 0 ? change : -change, 40, "\(name) from \(offset)")
+            }
+        }
+        shot("size-4-dragged")
+        // Also after hiding and showing the sidebar.
+        let toggle = app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label CONTAINS '边栏' OR label CONTAINS 'Sidebar'")).firstMatch
+        toggle.tap()
+        sleep(1)
+        toggle.tap()
+        sleep(1)
+        let shown = row.frame.width, again = window.withOffset(CGVector(dx: handle.frame.maxX + 14, dy: 400))
+        again.press(forDuration: 0.01, thenDragTo: again.withOffset(CGVector(dx: 80, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(1)
+        XCTAssertGreaterThan(row.frame.width - shown, 40)
+        drag(170 - handle.frame.maxX)  // The least width with names
+        shot("size-5-least")
+        named = row.frame.width
+        // Next to the edge the list still scrolls and its rows can be tapped.
+        let topic = rows[2], top = topic.frame.minY
+        let side = window.withOffset(CGVector(dx: handle.frame.maxX + 12, dy: 600))
+        side.press(forDuration: 0.01, thenDragTo: side.withOffset(CGVector(dx: 6, dy: -200)))
+        sleep(1)
+        XCTAssertTrue(!topic.exists || topic.frame.minY < top - 100)
+        window.withOffset(CGVector(dx: handle.frame.maxX + 14, dy: rows[1].frame.midY)).tap()
+        XCTAssertTrue(app.buttons["更多"].firstMatch.waitForExistence(timeout: 20))
+        drag(-300)
         // The width once failed to follow now and then.
         for round in 1...8 {
             handle.doubleTap()
