@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 LABEL="$1"; RUNS="${2:-3}"
 DEVICE=x2ve-perf APP=com.marukohe.x2ve
 OUT="$PWD/build/perf/$LABEL"
-xcrun simctl list devices | grep -q "$DEVICE (" || xcrun simctl create "$DEVICE" "iPhone 17 Pro Max" >/dev/null
+xcrun simctl list devices | grep "$DEVICE (" >/dev/null || xcrun simctl create "$DEVICE" "iPhone 17 Pro Max" >/dev/null
 rm -rf "$OUT"; mkdir -p "$OUT"
 xcodebuild -project X2VE.xcodeproj -scheme X2VE -configuration Release -destination "platform=iOS Simulator,name=$DEVICE" \
   -derivedDataPath build/dd-perf SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG" ONLY_ACTIVE_ARCH=YES build >build/perf.txt 2>&1 \
