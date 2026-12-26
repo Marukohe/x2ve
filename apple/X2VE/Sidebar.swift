@@ -2,11 +2,15 @@ import SwiftUI
 import X2VEKit
 
 struct Sidebar: View {
+    var isSmall = false
     /// Icons without names, to leave more room for reading.
-    var isCompact = false
+    private var isCompact: Bool { SidebarResize.shared.isActive ? SidebarResize.shared.isCompact : isSmall }
     /// In its own column it is always in view, so it is quieter and smaller than the phone's drawer.
     private var isColumn: Bool { Layout.shared.isWide }
     @Environment(AppModel.self) private var app
+
+    /// Icons stay where they are when the names go, so that resizing moves nothing but the edge.
+    private var inset: CGFloat { isColumn ? (SidebarSize.compact - 20 - size(drawer: 26, column: 24, mac: 22)) / 2 : 12 }
 
     private func size(drawer: CGFloat, column: CGFloat, mac: CGFloat) -> CGFloat { Platform.isMac ? mac : isColumn ? column : drawer }
 
@@ -45,8 +49,9 @@ struct Sidebar: View {
                             }
                         }
                         .font(.app(15)).foregroundStyle(Color.soft)
-                        .padding(.horizontal, isCompact ? 0 : 12).padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+                        .frame(width: isCompact ? SidebarSize.compact - 20 : nil)
+                        .padding(.horizontal, isCompact ? 0 : inset).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -61,7 +66,7 @@ struct Sidebar: View {
                     accountButton
                     RoundButton(icon: "gearshape", label: tr("Settings"), isPlain: isColumn) { app.showsSettings = true }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, 8).frame(width: SidebarSize.compact).frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack {
                     RoundButton(icon: "gearshape", label: tr("Settings"), isPlain: isColumn) { app.showsSettings = true }
@@ -101,12 +106,13 @@ struct Sidebar: View {
         return Button { app.select(feed) } label: {
             HStack(spacing: size(drawer: 12, column: 10, mac: 8)) {
                 icon().frame(width: size(drawer: 26, column: 24, mac: 22), height: size(drawer: 26, column: 24, mac: 22))
-                if !isCompact {
+                // Takes no room of its own, so it can stay while only icons fit.
+                Color.clear.overlay(alignment: .leading) {
                     Text(feed.title).font(.app(size(drawer: 17, column: 16, mac: 16))).foregroundStyle(Color.ink).lineLimit(1)
-                    Spacer(minLength: 0)
+                        .opacity(isCompact ? 0 : 1)
                 }
             }
-            .padding(.horizontal, isCompact ? 0 : 12).frame(maxWidth: .infinity, minHeight: size(drawer: 46, column: 40, mac: 32))
+            .padding(.leading, inset).padding(.trailing, isCompact ? 0 : 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: size(drawer: 46, column: 40, mac: 32))
             .background(isSelected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: size(drawer: 14, column: 10, mac: 8), style: .continuous))
             .hoverFill(radius: 8)
             .contentShape(Rectangle())

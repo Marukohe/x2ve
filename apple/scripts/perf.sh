@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Measures how long the main thread is busy while scrolling and moving between screens. Run on the Mac through remote.sh.
-# Usage: perf.sh <label> [runs]. Prints the median of the runs; a Release build, so numbers mean something.
+# Usage: [DEVICE=simulator MODEL=type] perf.sh <label> [runs]. On an iPad it resizes the sidebar instead. Prints the median of the runs; a Release build, so numbers mean something.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LABEL="$1"; RUNS="${2:-3}"
-DEVICE=x2ve-perf APP=com.marukohe.x2ve
+DEVICE="${DEVICE:-x2ve-perf}" APP=com.marukohe.x2ve
 OUT="$PWD/build/perf/$LABEL"
-xcrun simctl list devices | grep "$DEVICE (" >/dev/null || xcrun simctl create "$DEVICE" "iPhone 17 Pro Max" >/dev/null
+xcrun simctl list devices | grep "$DEVICE (" >/dev/null || xcrun simctl create "$DEVICE" "${MODEL:-iPhone 17 Pro Max}" >/dev/null
 rm -rf "$OUT"; mkdir -p "$OUT"
 xcodebuild -project X2VE.xcodeproj -scheme X2VE -configuration Release -destination "platform=iOS Simulator,name=$DEVICE" \
   -derivedDataPath build/dd-perf SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG" ONLY_ACTIVE_ARCH=YES build >build/perf.txt 2>&1 \
   || { grep -E "error:" build/perf.txt | sort -u | cut -c1-300; exit 1; }
 xcrun simctl boot "$DEVICE" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE" >/dev/null
+if [[ "$DEVICE" == *ipad* ]]; then
+  # Upright, the sidebar is hidden.
+  TEST_RUNNER_TURN=1 xcodebuild test -only-testing:X2VEUITests/TurnTests -project X2VE.xcodeproj -scheme X2VE \
+    -destination "platform=iOS Simulator,name=$DEVICE" -parallel-testing-enabled NO -derivedDataPath build/dd >build/turn.txt 2>&1 \
+    || { grep -E "error:" build/turn.txt | sort -u | cut -c1-300; exit 1; }
+fi
 python3 scripts/mock-v2ex.py build/perf.jsonl >/dev/null 2>&1 & MOCK=$!
 trap 'kill $MOCK' EXIT
 for run in $(seq 1 "$RUNS"); do

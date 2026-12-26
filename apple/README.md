@@ -25,7 +25,7 @@ Samples are in `../spec/fixtures`. When the site changes, update the html by han
 
 ## Smoothness
 
-`scripts/remote.sh 'apple/scripts/perf.sh <label>'` scrolls and opens screens by itself in an optimized build against the mock site, and prints how long the main thread was busy. Compare two versions on the same, otherwise idle Mac: the simulator cannot tell what a phone will do, only which version is lighter.
+`scripts/remote.sh 'apple/scripts/perf.sh <label>'` scrolls and opens screens by itself in an optimized build against the mock site, and prints how long the main thread was busy. With `DEVICE=x2ve-ipad` it resizes the sidebar instead. Compare two versions on the same, otherwise idle Mac: the simulator cannot tell what a phone will do, only which version is lighter.
 
 - Keep slow work out of rows: threads, texts and their heights are prepared in the background (`TopicStore.arranged`, `Prose.prepare`), text views are reused (`ProsePool`), and avatars are cut to shape when decoded.
 - Rows are `Equatable`, so state changes on a screen do not rebuild them. A new input of a row must be part of its `==`.

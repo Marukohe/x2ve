@@ -31,6 +31,37 @@ final class Perf {
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         await wait(3)
+        if Layout.shared.isWide { await resizeSidebar() } else { await browse() }
+        let file = URL.documentsDirectory.appending(path: Self.name ?? "perf.json")
+        try? JSONEncoder().encode(results).write(to: file)
+        exit(0)
+    }
+
+    /// Drags the sidebar's edge back and forth beside a long list and an open topic.
+    private func resizeSidebar() async {
+        app.list = .node(NodeRef(name: "perf", title: "Perf"))
+        app.path = [.topic(100)]
+        await wait(4)
+        func drag(from: Double, to: Double, seconds: Double) async {
+            let started = CACurrentMediaTime()
+            SidebarResize.shared.begin(at: from)
+            while true {
+                let part = min(1, (CACurrentMediaTime() - started) / seconds)
+                SidebarResize.shared.move(to: from + (to - from) * part)
+                if part == 1 { break }
+                await nextFrame()
+            }
+            SidebarResize.shared.settle(at: to) { UserDefaults.standard.set(to, forKey: SidebarSize.key) }
+            await wait(1)
+        }
+        await drag(from: 220, to: 220, seconds: 0.1)
+        await measure("sidebar narrower") { await drag(from: 220, to: 170, seconds: 1) }
+        await measure("sidebar wider") { await drag(from: 170, to: 320, seconds: 1.5) }
+        await measure("sidebar to icons") { await drag(from: 320, to: 76, seconds: 1.5) }
+        await measure("sidebar to names") { await drag(from: 76, to: 220, seconds: 1.5) }
+    }
+
+    private func browse() async {
         await measure("list open") { app.path = [.node(NodeRef(name: "perf", title: "Perf"))]; await wait(3) }
         await measure("list scroll down") { await scroll(by: 9000, speed: 3000) }
         await measure("list scroll up") { await scroll(by: -9000, speed: 3000) }
@@ -63,9 +94,6 @@ final class Perf {
         await measure("settings open") { app.showsSettings = true; await wait(1.5) }
         app.showsSettings = false
         await wait(1)
-        let file = URL.documentsDirectory.appending(path: Self.name ?? "perf.json")
-        try? JSONEncoder().encode(results).write(to: file)
-        exit(0)
     }
 
     private func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

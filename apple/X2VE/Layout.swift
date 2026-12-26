@@ -165,7 +165,7 @@ struct SplitRoot: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            Sidebar(isCompact: isCompact).background(Color.grouped)
+            Sidebar(isSmall: isCompact).background(Color.grouped)
                 .overlay(alignment: .trailing) { SidebarHandle(width: $sidebarWidth) }
                 .background(SidebarWidth(width: sidebarWidth))
                 // Beside a Mac's window buttons there is no room for it, and it would end up in the page's overflow menu.
@@ -183,12 +183,13 @@ struct SplitRoot: View {
             Group {
                 if let list = app.list { RouteView(route: list).id(list) } else { FeedView(feed: app.feed).id(app.feed) }
             }
+            .modifier(HeldWidth())
             .routes { app.path = [$0] }
             .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
         } detail: {
             if let first = app.path.first {
                 NavigationStack(path: above(first)) {
-                    RouteView(route: first).navigationDestination(for: Route.self) { RouteView(route: $0) }
+                    RouteView(route: first).modifier(HeldWidth()).navigationDestination(for: Route.self) { RouteView(route: $0).modifier(HeldWidth()) }
                 }
                 .id(first)
                 .routes { app.path.append($0) }
@@ -220,6 +221,7 @@ struct SplitRoot: View {
         }
     }
 
+    /// Changes only once a drag has ended, because rebuilding the title bar takes long enough to notice.
     private var isCompact: Bool { sidebarWidth == SidebarSize.compact }
 
     /// The first page is the root of its stack, so it has no way back to an empty column.
@@ -240,14 +242,100 @@ enum SidebarSize {
     }
 }
 
+/// Resizes the sidebar while its edge is dragged. Nothing but the sidebar is laid out again until the drag ends:
+/// new widths go straight to the split view, and `HeldWidth` keeps the texts beside it as they are.
+@MainActor @Observable
+final class SidebarResize {
+    static let shared = SidebarResize()
+    /// From the start of a drag until the edge has come to rest.
+    private(set) var isActive = false
+    /// What the sidebar shows meanwhile; the stored width says it otherwise.
+    private(set) var isCompact = false
+    @ObservationIgnored fileprivate weak var controller: SidebarWidth.Controller?
+    @ObservationIgnored private var width = 0.0
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var glide: (from: Double, to: Double, start: CFTimeInterval, done: () -> Void)?
+
+    func begin(at width: Double) {
+        stop()
+        self.width = width
+        if !isActive {
+            isCompact = width == SidebarSize.compact
+            isActive = true
+        }
+    }
+
+    func move(to new: Double) {
+        width = min(max(new, SidebarSize.compact), SidebarSize.named.upperBound)
+        controller?.set(width)
+        let compact = width < 145  // Less room would cut names off
+        if compact != isCompact { withAnimation(.easeOut(duration: 0.15)) { isCompact = compact } }
+    }
+
+    /// Glides to `target` and then lets the pages take their new width. `store` has to save it.
+    func settle(at target: Double, store: @escaping () -> Void) {
+        stop()
+        let done = { [self] in
+            store()
+            isActive = false
+        }
+        guard abs(target - width) > 0.5 else { move(to: target); done(); return }
+        glide = (width, target, CACurrentMediaTime(), done)
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    /// Where the edge is now, also in the middle of a glide.
+    var current: Double? { isActive ? width : nil }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard let glide else { return stop() }
+        let part = min(1, max(0, (link.targetTimestamp - glide.start) / 0.25))
+        move(to: glide.from + (glide.to - glide.from) * (1 - pow(1 - part, 3)))
+        if part == 1 {
+            stop()
+            glide.done()
+        }
+    }
+
+    private func stop() {
+        link?.invalidate()
+        link = nil
+        glide = nil
+    }
+}
+
+/// Keeps a page at its width while the sidebar is resized, so that it only moves, and laying out its text can wait.
+private struct HeldWidth: ViewModifier {
+    @State private var last = Last()
+
+    /// Not observed, since it changes with every resize of the window.
+    private final class Last { var width: CGFloat? }
+
+    func body(content: Content) -> some View {
+        let isHeld = SidebarResize.shared.isActive
+        content
+            .frame(width: isHeld ? last.width : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if !SidebarResize.shared.isActive { last.width = $0 } }
+            .background(Color.canvas)
+    }
+}
+
 /// Sets the width on the split view itself, because `navigationSplitViewColumnWidth` now and then ignores a change.
 private struct SidebarWidth: UIViewControllerRepresentable {
     let width: Double
 
-    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        SidebarResize.shared.controller = controller
+        return controller
+    }
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.width = width
-        controller.apply(animated: true)
+        controller.apply()
     }
 
     final class Controller: UIViewController {
@@ -259,26 +347,24 @@ private struct SidebarWidth: UIViewControllerRepresentable {
         }
         override func didMove(toParent parent: UIViewController?) {
             super.didMove(toParent: parent)
-            apply(animated: false)
+            apply()
         }
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
-            apply(animated: false)
+            apply()
         }
 
-        func apply(animated: Bool) {
+        func apply() { set(SidebarResize.shared.current ?? width) }
+
+        func set(_ width: Double) {
             guard let split = splitViewController else { return }
-            let old = split.preferredPrimaryColumnWidth
-            guard old != width || split.minimumPrimaryColumnWidth != width || split.maximumPrimaryColumnWidth != width else { return }
+            guard split.preferredPrimaryColumnWidth != width || split.minimumPrimaryColumnWidth != width
+                    || split.maximumPrimaryColumnWidth != width else { return }
             // The limits must never cross while they change.
             split.minimumPrimaryColumnWidth = min(width, split.maximumPrimaryColumnWidth)
             split.maximumPrimaryColumnWidth = width
             split.minimumPrimaryColumnWidth = width
             split.preferredPrimaryColumnWidth = width
-            // Steps while dragging are small; only the jump between icons and names needs an animation.
-            if animated, split.view.window != nil, abs(old - width) > 40 {
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) { split.view.layoutIfNeeded() }
-            }
         }
     }
 }
@@ -288,21 +374,20 @@ private struct SidebarHandle: View {
     @Binding var width: Double
     @State private var start: Double?
     @AppStorage("sidebarNamedWidth") private var named = SidebarSize.standard
+    private var resize: SidebarResize { .shared }
 
     var body: some View {
         grip
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
                 .onChanged { drag in
-                    let from = start ?? width
-                    start = from
-                    let new = SidebarSize.nearest(from + drag.translation.width)
-                    // Only the jump between icons and names needs an animation; the rest follows the finger.
-                    if (new == SidebarSize.compact) != (width == SidebarSize.compact) { withAnimation(.snappy) { width = new } } else { width = new }
+                    if start == nil {
+                        let from = resize.current ?? width
+                        start = from - drag.translation.width  // So that the edge does not jump by the distance that began the drag
+                        resize.begin(at: from)
+                    }
+                    resize.move(to: (start ?? width) + drag.translation.width)
                 }
-                .onEnded { _ in
-                    start = nil
-                    if width != SidebarSize.compact { named = width }
-                })
+                .onEnded { _ in finish() })
             .accessibilityElement()
             .accessibilityLabel(tr("Resize sidebar"))
             .accessibilityAddTraits(.isButton)
@@ -315,8 +400,21 @@ private struct SidebarHandle: View {
             #if targetEnvironment(macCatalyst)
             .onHover { isOver in if isOver { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             #endif
-            .onTapGesture(count: 2) { withAnimation(.snappy) { toggle() } }
+            .onTapGesture(count: 2) { toggle() }
     }
 
-    private func toggle() { width = width == SidebarSize.compact ? named : SidebarSize.compact }
+    private func finish() {
+        start = nil
+        let target = SidebarSize.nearest(resize.current ?? width)
+        resize.settle(at: target) {
+            width = target
+            if target != SidebarSize.compact { named = target }
+        }
+    }
+
+    private func toggle() {
+        let target = width == SidebarSize.compact ? named : SidebarSize.compact
+        resize.begin(at: resize.current ?? width)
+        resize.settle(at: target) { width = target }
+    }
 }
