@@ -150,8 +150,11 @@ struct RoundButton: View {
 struct SheetHeader: View {
     let title: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPopover) private var isPopover
 
-    var body: some View {
+    var body: some View { if !isPopover { header } }
+
+    private var header: some View {
         ZStack {
             Text(title).font(.app(17, .semibold)).foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)

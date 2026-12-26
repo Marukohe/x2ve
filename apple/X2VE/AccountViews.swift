@@ -86,12 +86,17 @@ struct ActionItem: Identifiable {
     var id: String { title }
 }
 
-/// The card of tappable rows used in bottom sheets.
+/// Tappable rows: a card in bottom sheets, and all there is in popovers.
 struct ActionList: View {
     let items: [ActionItem]
     static func height(_ count: Int) -> CGFloat { CGFloat(count) * 53 + 110 }
+    @Environment(\.isPopover) private var isPopover
 
     var body: some View {
+        if isPopover { rows.padding(.vertical, 6) } else { rows.cardSurface().padding(.horizontal, 18) }
+    }
+
+    private var rows: some View {
         VStack(spacing: 0) {
             ForEach(items) { item in
                 if item.id != items.first?.id {
@@ -104,12 +109,11 @@ struct ActionList: View {
                         Spacer()
                         if let detail = item.detail { Text(detail).font(.app(15)).monospacedDigit().foregroundStyle(Color.brand) }
                     }
-                    .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+                    .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: isPopover ? 46 : 52).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .cardSurface().padding(.horizontal, 18)
     }
 }
 

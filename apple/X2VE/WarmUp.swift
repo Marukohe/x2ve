@@ -18,7 +18,7 @@ enum WarmUp {
         // V2EX's own markup goes through the parser, so the sample covers what real pages contain.
         let sample = await Task.detached(priority: .utility) { try? PageParser.topic(page, id: 0) }.value
         guard let sample else { return }
-        if let reply = sample.replies.first { await render(ReplyRow(reply: reply, more: {}), app) }
+        if let reply = sample.replies.first { await render(ReplyRow(reply: reply, more: { _ in }), app) }
         await render(TopicView(sample: sample), app)
         await render(SettingsSheet(), app)
         await idle()

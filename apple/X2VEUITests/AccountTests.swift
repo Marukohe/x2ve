@@ -435,6 +435,10 @@ final class AccountTests: XCTestCase {
     }
 
     func testDailyRewardAndFavoriteNodes() async throws {
+        // On an iPad the sidebar is only in view while it lies on its side.
+        let screen = XCUIScreen.main.screenshot().image.size
+        if min(screen.width, screen.height) >= 700 { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { XCUIDevice.shared.orientation = .portrait }
         launch("drawer")
         tap("登录")
         signIn()

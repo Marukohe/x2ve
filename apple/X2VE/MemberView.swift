@@ -145,9 +145,10 @@ struct MemberView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsActions = true } label: { Image(systemName: "ellipsis").foregroundStyle(Color.ink) }
                     .accessibilityLabel(tr("More"))
+                    .widePopover(isPresented: $showsActions) { MemberActions(name: store.name) }
             }
         }
-        .sheet(isPresented: $showsActions) {
+        .narrowSheet(isPresented: $showsActions) {
             MemberActions(name: store.name).sheetStyle().sheetHeight(ActionList.height(account.isMe(store.name) ? 2 : 3))
         }
     }

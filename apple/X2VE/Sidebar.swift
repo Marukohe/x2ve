@@ -84,6 +84,7 @@ struct Sidebar: View {
                     }
             }
             .buttonStyle(.plain)
+            .widePopover(isPresented: Bindable(app).showsAccount, width: 300) { AccountSheet { app.show($0) } }
             .accessibilityLabel(tr("Account")).accessibilityValue(model.unread > 0 ? tr("\(model.unread) unread") : "")
         } else {
             RoundButton(icon: "person", label: tr("Sign in")) { app.showsSignIn = true }

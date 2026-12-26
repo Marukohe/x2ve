@@ -195,6 +195,8 @@ struct TopicView: View {
     @State private var showsActions = false
     @State private var focused: Reply?
     @State private var selected: Reply?
+    /// Where the button for `selected` was tapped, for wide windows.
+    @State private var selectedAt = CGRect.zero
     @State private var reply: ReplyState
     @State private var thanking: Thanks?
     @State private var problem: String?
@@ -273,6 +275,7 @@ struct TopicView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showsActions = true } label: { Image(systemName: "ellipsis").foregroundStyle(Color.ink) }
                     .accessibilityLabel(tr("More"))
+                    .widePopover(isPresented: $showsActions) { topicActions }
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -286,24 +289,16 @@ struct TopicView: View {
         .onChange(of: app.path) { reply.pause() }
         .onChange(of: app.refreshes) { Task { await store.reload() } }
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, Layout.readable) - 40 } action: { if !isSample { Layout.shared.textWidth = $0 } }
-        .sheet(isPresented: $showsActions) {
-            TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "",
-                         access: store.topic?.access, onlyOP: $onlyOP, choose: thankOrFavorite) {
-                run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }
-            }
-            .environment(app).sheetStyle().sheetHeight(ActionList.height(TopicActions.count(author: store.topic?.author ?? "")))
+        .narrowSheet(isPresented: $showsActions) {
+            topicActions.sheetStyle().sheetHeight(ActionList.height(TopicActions.count(author: store.topic?.author ?? "")))
         }
-        .sheet(item: $selected) { target in
-            ReplyActions(reply: target, hasThread: store.conversation.thread(of: target).count > 1) { action in
-                selected = nil
-                switch action {
-                case .reply: signedIn { reply.answer(target) }
-                case .thank: signedIn { thanking = .reply(target) }
-                case .conversation: focused = target
-                case .block: block(target.author)
-                }
+        .coordinateSpace(.named(Self.space))
+        .widePopover(isPresented: showsSelected, anchor: selectedAt) { if let selected { replyActions(selected) } }
+        .narrowSheet(isPresented: showsSelected) {
+            if let selected {
+                replyActions(selected).sheetStyle()
+                    .sheetHeight(ActionList.height(ReplyActions.count(selected, hasThread: hasThread(selected))))
             }
-            .sheetStyle().sheetHeight(ActionList.height(4))
         }
         .alert(tr("Send thanks?"), isPresented: Binding { thanking != nil } set: { if !$0 { thanking = nil } }, presenting: thanking) { target in
             Button(tr("Cancel"), role: .cancel) {}
@@ -322,6 +317,30 @@ struct TopicView: View {
         .sheet(item: $focused) { reply in
             ConversationSheet(replies: store.conversation.thread(of: reply), focused: reply.id) { app.path.append($0) }
                 .sheetStyle().presentationDetents([.medium, .large])
+        }
+    }
+
+    fileprivate static let space = "topic"
+    private var showsSelected: Binding<Bool> { Binding { selected != nil } set: { if !$0 { selected = nil } } }
+    private func hasThread(_ reply: Reply) -> Bool { store.conversation.thread(of: reply).count > 1 }
+
+    private var topicActions: some View {
+        TopicActions(id: store.id, title: store.topic?.title ?? "", author: store.topic?.author ?? "",
+                     access: store.topic?.access, onlyOP: $onlyOP, choose: thankOrFavorite) {
+            run(tr("Reported to V2EX")) { try await V2EXClient.shared.report(topic: store.id) }
+        }
+        .environment(app)
+    }
+
+    private func replyActions(_ target: Reply) -> some View {
+        ReplyActions(reply: target, hasThread: hasThread(target)) { action in
+            selected = nil
+            switch action {
+            case .reply: signedIn { reply.answer(target) }
+            case .thank: signedIn { thanking = .reply(target) }
+            case .conversation: focused = target
+            case .block: block(target.author)
+            }
         }
     }
 
@@ -434,12 +453,12 @@ struct TopicView: View {
             // Threads are incomplete when showing only the original poster, so list replies flat with quotes.
             ForEach(store.replies.filter(\.isOP)) { reply in
                 Rectangle().fill(Color.hairline).frame(height: 0.5)
-                ReplyRow(reply: reply, quoted: store.conversation.parent(of: reply), openThread: { focused = reply }, more: { selected = reply })
+                ReplyRow(reply: reply, quoted: store.conversation.parent(of: reply), openThread: { focused = reply }, more: { selectedAt = $0; selected = reply })
                     .padding(.vertical, 16)
             }
         } else {
             ForEach(store.rows) { row in
-                ThreadRowView(row: row, stamp: store.stamp, openThread: { focused = row.reply }, more: { selected = row.reply }).equatable()
+                ThreadRowView(row: row, stamp: store.stamp, openThread: { focused = row.reply }, more: { selectedAt = $0; selected = row.reply }).equatable()
                     .onAppear { if row.id == store.trigger { Task { await store.loadMore() } } }
             }
         }
@@ -479,7 +498,7 @@ private struct ThreadRowView: View, Equatable {
     let row: ThreadRow
     let stamp: Int
     let openThread: () -> Void
-    let more: () -> Void
+    let more: (CGRect) -> Void
     fileprivate static let indent: CGFloat = 44
 
     /// The actions only set state on the screen, so they never differ.
@@ -535,8 +554,8 @@ struct ReplyRow: View {
     var target: Reply?
     var avatarSize: CGFloat = 32
     var openThread: () -> Void = {}
-    /// Opens the actions for this reply; nil hides the button.
-    var more: (() -> Void)?
+    /// Opens the actions for this reply, given the button's place on the page; nil hides the button.
+    var more: ((CGRect) -> Void)?
 
     /// What the indent, avatar and gap take from the width of the text.
     nonisolated static func inset(nested: Bool) -> CGFloat { nested ? 44 + 24 + 10 : 32 + 12 }
@@ -579,12 +598,16 @@ struct ReplyRow: View {
                     Text("#\(reply.floor)").font(.app(12)).monospacedDigit().foregroundStyle(Color.soft).fixedSize()
                         .accessibilityLabel(tr("Floor \(reply.floor)"))
                     if let more {
-                        Button(action: more) {
-                            Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.soft)
-                                .frame(width: 40, height: 40).contentShape(Rectangle())
+                        // The place is only read when tapped, so scrolling costs nothing.
+                        GeometryReader { place in
+                            Button { more(place.frame(in: .named(TopicView.space))) } label: {
+                                Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.soft)
+                                    .frame(width: 40, height: 40).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tr("Actions for floor \(reply.floor)"))
                         }
-                        .buttonStyle(.plain).padding(.vertical, -13).padding(.leading, -8).padding(.trailing, -12)
-                        .accessibilityLabel(tr("Actions for floor \(reply.floor)"))
+                        .frame(width: 40, height: 40).padding(.vertical, -13).padding(.leading, -8).padding(.trailing, -12)
                     }
                 }
                 if let quoted {
@@ -696,6 +719,11 @@ private struct ReplyActions: View {
             ActionList(items: items)
             Spacer(minLength: 0)
         }
+    }
+
+    static func count(_ reply: Reply, hasThread: Bool) -> Int {
+        let isMe = AccountModel.shared.isMe(reply.author)
+        return 1 + (!isMe && reply.thanked != true ? 1 : 0) + (hasThread ? 1 : 0) + (isMe ? 0 : 1)
     }
 
     private var items: [ActionItem] {

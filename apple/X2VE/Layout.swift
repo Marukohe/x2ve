@@ -23,6 +23,20 @@ extension EnvironmentValues {
     }
 }
 
+private struct IsPopoverKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Popovers have no header and no card, since a tap outside closes them.
+    var isPopover: Bool {
+        get { self[IsPopoverKey.self] }
+        set { self[IsPopoverKey.self] = newValue }
+    }
+}
+
+@MainActor
+private extension Binding<Bool> {
+    func when(_ condition: Bool) -> Binding<Bool> { Binding { condition && wrappedValue } set: { if condition { wrappedValue = $0 } } }
+}
+
 struct RouteLink<Label: View>: View {
     let route: Route
     @ViewBuilder let label: Label
@@ -38,6 +52,19 @@ extension View {
     /// Sends links and rows inside this view to `open`.
     func routes(open: @escaping @MainActor (Route) -> Void) -> some View {
         environment(\.openRoute, open).contentLinks(open: open)
+    }
+
+    /// Actions open beside what was tapped in wide windows. Narrow ones show the same content in `narrowSheet`.
+    /// Both stay attached at all times, since switching between them would rebuild the page.
+    func widePopover(isPresented: Binding<Bool>, anchor: CGRect? = nil, width: CGFloat = 270, @ViewBuilder content: @escaping () -> some View) -> some View {
+        popover(isPresented: isPresented.when(Layout.shared.isWide), attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds)) {
+            content().environment(\.isPopover, true).frame(width: width).fixedSize(horizontal: false, vertical: true)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    func narrowSheet(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        sheet(isPresented: isPresented.when(!Layout.shared.isWide), content: content)
     }
 
     /// Scrolling sheets have no height of their own, which makes the Mac pick a very small one.

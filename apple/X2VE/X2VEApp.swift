@@ -74,7 +74,7 @@ struct RootView: View {
             Button(tr("OK")) {}
         } message: { Text(app.nodeProblem ?? "") }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
-        .sheet(isPresented: $app.showsAccount) {
+        .narrowSheet(isPresented: $app.showsAccount) {
             AccountSheet { app.show($0) }.sheetStyle().sheetHeight(480)
         }
         #if DEBUG

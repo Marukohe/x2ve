@@ -33,6 +33,52 @@ final class WideTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS ' · '")).allElementsBoundByIndex.filter(\.isHittable)
     }
 
+    /// Actions open beside the button that was tapped, wherever it is; against the mock site.
+    func testMenusBesideButtons() {
+        app.launchEnvironment["X2VE_HOST"] = "http://127.0.0.1:8378"
+        launch("t/100")
+        let more = app.buttons["更多"].firstMatch, copy = app.buttons["复制链接"], reply = app.buttons["回复"].firstMatch
+        XCTAssertTrue(app.buttons["第 1 楼的操作"].firstMatch.waitForExistence(timeout: 20))
+        func close(_ item: XCUIElement) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)).tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            sleep(1)
+        }
+        let corner = more.frame
+        more.tap()
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        shot("menu-0-topic")
+        XCTAssertLessThan(copy.frame.minY, 400)
+        XCTAssertGreaterThan(copy.frame.maxX, corner.minX - 40)
+        close(copy)
+        // A tap while the popover closes may be lost, but the next one has to work.
+        more.tap()
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)).tap()
+        app.buttons["设置"].firstMatch.tap()
+        sleep(1)
+        let done = app.buttons["关闭"].firstMatch
+        if !done.exists { app.buttons["设置"].firstMatch.tap() }
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        sleep(1)
+        for round in 1...4 {
+            let buttons = app.buttons.matching(NSPredicate(format: "label ENDSWITH '楼的操作'")).allElementsBoundByIndex.filter(\.isHittable)
+            let button = round.isMultiple(of: 2) ? buttons.first! : buttons.last!, frame = button.frame
+            button.tap()
+            XCTAssertTrue(reply.waitForExistence(timeout: 5))
+            shot("menu-\(round)-reply")
+            let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '屏蔽 '")).firstMatch
+            let menu = reply.frame.union(block.frame)
+            XCTAssertTrue(menu.insetBy(dx: -60, dy: -60).intersects(frame), "\(menu) \(frame)")
+            close(reply)
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.8))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45)))
+            sleep(2)
+        }
+    }
+
     func testSidebarSize() {
         launch()
         let handle = app.buttons["调整侧栏大小"], row = app.buttons["技术"].firstMatch
@@ -98,7 +144,8 @@ final class WideTests: XCTestCase {
         more.tap()
         XCTAssertTrue(app.buttons["复制链接"].waitForExistence(timeout: 5))
         shot("wide-5-more")
-        app.buttons["关闭"].firstMatch.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
+        XCTAssertTrue(app.buttons["复制链接"].waitForNonExistence(timeout: 5))
         sleep(1)
         app.buttons["设置"].firstMatch.tap()
         shot("wide-6-settings")
