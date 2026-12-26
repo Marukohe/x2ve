@@ -11,6 +11,10 @@ An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Andr
 - Three columns on wide screens, dark mode and adjustable text size
 - Simplified Chinese, Traditional Chinese and English
 
+## Download
+
+[Releases](https://github.com/Marukohe/x2ve/releases) have a disk image for Macs with macOS 14 or later, both Apple silicon and Intel, and a package for Android 8 or later. For iPhone and iPad, build the app yourself for now.
+
 ## Build
 
 | Folder | Contents | Needs |
