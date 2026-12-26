@@ -57,7 +57,55 @@ private struct SheetHeight: ViewModifier {
         if Layout.shared.isWide, #available(iOS 18, *) {
             content.frame(width: 420, height: height).presentationSizing(.fitted)
         } else {
-            content.presentationDetents([.height(height)])
+            content.background(SheetGuard(height: height)).presentationDetents([.height(height)])
+        }
+    }
+}
+
+/// On phones the system has shown a sheet of fixed height as a full one, mostly empty. Puts it back when that happens.
+private struct SheetGuard: UIViewControllerRepresentable {
+    let height: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.height = height }
+
+    final class Controller: UIViewController {
+        var height: CGFloat = 0
+        private var attempts = 0
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        #if DEBUG
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            // For tests, since the simulator never does it by itself.
+            guard ProcessInfo.processInfo.environment["X2VE_TALL_SHEET"] != nil else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                sheet?.animateChanges { sheet?.detents = [.large()] }
+            }
+        }
+        #endif
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            // Dragging stretches a sheet a little, which is fine.
+            guard view.bounds.height > height + 100, attempts < 3 else { return }
+            attempts += 1
+            DispatchQueue.main.async { [self] in
+                guard let sheet, view.bounds.height > height + 100 else { return }
+                let height = height
+                sheet.animateChanges { sheet.detents = [.custom { _ in height }] }
+            }
+        }
+
+        private var sheet: UISheetPresentationController? {
+            var top: UIViewController = self
+            while let next = top.parent { top = next }
+            return top.isBeingDismissed ? nil : top.sheetPresentationController
         }
     }
 }

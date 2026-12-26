@@ -320,6 +320,18 @@ final class AccountTests: XCTestCase {
         }
     }
 
+    /// Sheets of fixed height must come back down if the system makes them fill the screen.
+    func testSheetKeepsHeight() {
+        app.launchEnvironment["X2VE_TALL_SHEET"] = "1"
+        launch("t/7")
+        tap("第 1 楼的操作")
+        Thread.sleep(forTimeInterval: 3)
+        shot("sheet-height")
+        XCTAssertGreaterThan(app.buttons["关闭"].firstMatch.frame.minY, app.frame.height / 2)
+        tap("屏蔽 ann")
+        see("已屏蔽 ann")
+    }
+
     /// A tap beside the bar only puts the keyboard away, whatever is under the finger.
     func testHideKeyboard() async throws {
         launch("t/7")
