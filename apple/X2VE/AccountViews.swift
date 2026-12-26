@@ -5,6 +5,11 @@ struct AccountSheet: View {
     let open: (Route) -> Void
     @Environment(\.dismiss) private var dismiss
     private let model = AccountModel.shared
+    @State private var daily: DailyReward?
+    /// Coins collected just now.
+    @State private var gained = 0
+    @State private var isClaiming = false
+    @State private var problem: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,11 +22,14 @@ struct AccountSheet: View {
                             Text(account.username).font(.app(18, .semibold)).foregroundStyle(Color.ink)
                             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
                         }
+                        // Holds its line while loading, so nothing below moves.
+                        Text(daily?.balance?.text ?? " ").font(.app(13)).monospacedDigit().foregroundStyle(Color.soft)
                     }
                     .padding(.vertical, 14).padding(.horizontal, 30).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel(tr("\(account.username)'s page"))
                 ActionList(items: [
+                    ActionItem(icon: "gift", title: tr("Daily reward"), detail: dailyDetail, action: claim),
                     ActionItem(icon: "bell", title: tr("Notifications"), detail: model.unread > 0 ? "\(model.unread)" : nil) { go(.notifications) },
                     ActionItem(icon: "bookmark", title: tr("Favorites")) { go(.favorites) },
                     ActionItem(icon: "rectangle.portrait.and.arrow.right", title: tr("Sign out")) {
@@ -32,9 +40,42 @@ struct AccountSheet: View {
             }
             Spacer(minLength: 0)
         }
+        .task { daily = try? await V2EXClient.shared.daily() }
+        .alert(tr("That did not work"), isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
+            Button(tr("OK")) {}
+        } message: { Text(problem ?? "") }
     }
 
     private func go(_ route: Route) { dismiss(); open(route) }
+
+    private var dailyDetail: String? {
+        if isClaiming { return "…" }
+        if gained > 0 { return tr("+\(gained) bronze") }
+        guard let daily else { return nil }
+        if !daily.isClaimed { return tr("Collect") }
+        return daily.days.map { tr("\($0) days in a row") } ?? tr("Collected")
+    }
+
+    private func claim() {
+        guard !isClaiming, daily?.isClaimed != true else { return }
+        isClaiming = true
+        Task {
+            defer { isClaiming = false }
+            do {
+                let before = daily?.balance?.total
+                let after = try await V2EXClient.shared.claimDaily()
+                if let before, let total = after.balance?.total { gained = max(0, total - before) }
+                daily = after
+                Haptics.light()
+            } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+private extension Balance {
+    @MainActor var text: String {
+        [gold > 0 ? tr("\(gold) gold") : nil, silver > 0 ? tr("\(silver) silver") : nil, tr("\(bronze) bronze")].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 struct ActionItem: Identifiable {

@@ -20,7 +20,7 @@ final class AccountTests: XCTestCase {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
         // Empty values hide what earlier tests saved.
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
-                               "-account", "", "-blocked", "()"]
+                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", ""]
         app.launch()
     }
 
@@ -420,6 +420,36 @@ final class AccountTests: XCTestCase {
         launch("member/ann")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ann-hub")).firstMatch.tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    func testDailyRewardAndFavoriteNodes() async throws {
+        launch("drawer")
+        tap("登录")
+        signIn()
+        waitForSheetToClose()
+        XCTAssertTrue(app.buttons["Alpha"].waitForExistence(timeout: 10))
+        shot("synced-sidebar")
+        tap("账号")
+        see("1 银币 · 50 铜币")
+        shot("daily")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '每日签到'")).firstMatch.tap()
+        see("+12 铜币")
+        see("1 银币 · 62 铜币")
+        shot("daily-collected")
+        tap("收藏")
+        tap("节点")
+        tap("取消收藏Beta")
+        XCTAssertTrue(app.buttons["取消收藏Beta"].waitForNonExistence(timeout: 5))
+        shot("favorite-nodes")
+        tap("Alpha")
+        see("Mock topic")
+        tap("从侧栏移除")
+        XCTAssertTrue(app.buttons["固定到侧栏"].waitForExistence(timeout: 5))
+        tap("固定到侧栏")
+        try await Task.sleep(for: .seconds(3))
+        let log = try await get("/log")
+        XCTAssertEqual(log.components(separatedBy: "/mission/daily/redeem").count, 2, log)
+        for action in ["/unfavorite/node/2", "/unfavorite/node/1", "/favorite/node/1"] { XCTAssertTrue(log.contains("\"" + action), log) }
     }
 
     func testReportAndBlock() async throws {

@@ -131,6 +131,30 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         return PageParser.action("unfavorite", topic, signedInPage("/t/$topic")) != null
     }
 
+    /** The signed-in user's favorite nodes. */
+    suspend fun favoriteNodes(): List<NodeRef> = parse(signedInPage("/my/nodes"), PageParser::favoriteNodes)
+
+    /** Returns the state the site reports afterwards. */
+    suspend fun setFavorite(favorite: Boolean, node: NodeRef): Boolean {
+        val page = signedInPage("/go/${node.name}")
+        val action = PageParser.nodeAction(if (favorite) "favorite" else "unfavorite", page)
+        if (action == null) {
+            if (PageParser.nodeAction(if (favorite) "unfavorite" else "favorite", page) != null) return favorite
+            throw V2EXError.Unreadable()
+        }
+        load(action, isAction = true)
+        return PageParser.nodeAction("unfavorite", signedInPage("/go/${node.name}")) != null
+    }
+
+    suspend fun daily(): DailyReward = parse(signedInPage("/mission/daily"), PageParser::daily)
+
+    /** Collects today's coins, unless that was already done elsewhere. */
+    suspend fun claimDaily(): DailyReward {
+        val before = daily()
+        load(before.claim ?: return before, isAction = true)
+        return daily().also { if (!it.isClaimed) throw V2EXError.Uncertain() }
+    }
+
     suspend fun report(topic: Int) {
         load(PageParser.action("report", topic, signedInPage("/t/$topic")) ?: throw V2EXError.Unreadable(), isAction = true)
     }

@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -160,6 +162,13 @@ private fun SheetHeader(title: String, close: () -> Unit) {
             style = font(17, FontWeight.SemiBold))
         RoundButton("close", tr("Close"), Modifier.align(Alignment.CenterStart), onClick = close)
     }
+}
+
+/** Says why something the user asked for did not happen. */
+@Composable
+fun Problem(text: String, close: () -> Unit) {
+    AlertDialog(close, containerColor = Palette.card, title = { Text(tr("That did not work"), style = font(19, FontWeight.SemiBold)) },
+        text = { Text(text, color = Palette.soft, style = font(15, spacing = 1.45f)) }, confirmButton = { TextButton(close) { Text(tr("OK"), style = font(15)) } })
 }
 
 class ActionItem(val icon: String, val title: String, val detail: String? = null, val isFilled: Boolean = false, val action: () -> Unit)

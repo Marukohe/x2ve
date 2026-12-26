@@ -11,7 +11,7 @@ LOG = sys.argv[1]
 S = {}
 
 def reset():
-    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, thanked=False, unread=2, thanked_replies=[],
+    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[],
              replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
     open(LOG, "w").close()
 
@@ -83,6 +83,22 @@ def all_nodes():
     known = ["python", "qna", "apple", "jobs", "programmer", "car", "openai", "macos"]
     return json.dumps([{"name": known[i] if i < len(known) else f"node{i}", "title": f"节点 {i}", "topics": 5000 - i, "aliases": [f"alias{i}"]} for i in range(1386)])
 
+def coins(): return f'<div class="balance_area bigger">1 <img src="/static/img/silver@2x.png" alt="S"> {62 if S["daily"] else 50} <img src="/static/img/bronze@2x.png" alt="B"></div>'
+
+def daily():
+    button = "location.href = '/balance';" if S["daily"] else f"location.href = '/mission/daily/redeem?once={S['once']}';"
+    done = '<div class="cell"><span class="gray"><li class="fa fa-ok-sign"></li> Collected</span></div>' if S["daily"] else ''
+    return f'<div class="box">{done}<div class="cell"><input type="button" class="super normal button" value="Go" onclick="{button}"></div><div class="cell">已连续登录 {8 if S["daily"] else 7} 天</div></div>' + coins()
+
+NODES = {"alpha": 1, "beta": 2, "test": 3}
+
+def node(name):
+    word = "unfavorite" if name in S["nodes"] else "favorite"
+    return f'<div class="node-header"><a href="/{word}/node/{NODES[name]}?once={S["once"]}">x</a></div><div id="TopicsNode">' + item(7, "Mock topic", "ann").replace("cell item", "cell") + '</div>'
+
+def my_nodes():
+    return '<div id="my-nodes">' + "".join(f'<a class="grid_item" href="/go/{n}" id="n_{NODES[n]}"><img src="/a.png"><span class="fav-node-name">{n.title()}</span><span class="f12 fade">12</span></a>' for n in S["nodes"]) + '</div>'
+
 def notice(id, words, body=""):
     payload = f'<div class="payload">{body}</div>' if body else ''
     return (f'<div class="cell" id="n_{id}"><a href="/member/ann"><img class="avatar" src="/a.png"></a><span class="fade">'
@@ -148,7 +164,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/member/"):
             name, _, part = path.removeprefix("/member/").partition("/")
             return self.send(page(me, member(name, part)))
+        if path.startswith("/go/") and path[4:] in NODES: return self.send(page(me, node(path[4:])))
         if not me: return self.redirect("/signin")
+        if path == "/my/nodes": return self.send(page(me, my_nodes()))
+        if path == "/mission/daily": return self.send(page(me, daily()))
         if path == "/t/8": return self.send(page(me, topic(8, me)))
         if path == "/poll_once": return self.send(str(S["once"]))
         if path == "/my/topics": return self.send(page(me, '<div id="Tabs"></div>' + (item(7, "Mock topic", "ann") if S["favorite"] else '')))
@@ -159,6 +178,10 @@ class Handler(BaseHTTPRequestHandler):
         self.log(path=path)
         if path == "/signout": S["session"] += 1; return self.redirect("/")
         if path in ("/favorite/topic/7", "/unfavorite/topic/7"): S["favorite"] = path.startswith("/fav"); return self.redirect("/t/7")
+        if path == "/mission/daily/redeem": S["daily"] = True; return self.redirect("/mission/daily")
+        for name, number in NODES.items():
+            if path == f"/favorite/node/{number}": S["nodes"].append(name); return self.redirect("/go/" + name)
+            if path == f"/unfavorite/node/{number}": S["nodes"].remove(name); return self.redirect("/go/" + name)
         if path == "/report/topic/7": return self.redirect("/t/7")
         self.send("", 404)
 

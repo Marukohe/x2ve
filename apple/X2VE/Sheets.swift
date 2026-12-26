@@ -32,6 +32,11 @@ struct NodesSheet: View {
             .padding(.horizontal, 14).frame(minHeight: 44).background(Color.card, in: Capsule())
             .padding(.horizontal, 18).padding(.bottom, 12)
 
+            if let problem = app.nodeProblem {
+                Text(problem).font(.app(14)).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24).padding(.bottom, 10)
+            }
+
             ScrollView {
                 if nodes.isEmpty {
                     if let error { StatusView(title: error) { Task { await load() } } }
@@ -48,6 +53,8 @@ struct NodesSheet: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .task { await load() }
+        .onChange(of: app.pinned) { app.nodeProblem = nil }
+        .onDisappear { app.nodeProblem = nil }
         .task(id: query) {
             let found = await Self.search(nodes, query)
             if !Task.isCancelled, results != found { results = found }

@@ -59,6 +59,7 @@ struct RootView: View {
         .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 540) }
         .onChange(of: app.drawerOpen) { _, open in
             guard open else { return }
+            Task { await app.syncNodes() }
             Task {
                 // Starting a web view takes a while, so let the sidebar finish moving first.
                 try? await Task.sleep(for: .milliseconds(600))
@@ -68,9 +69,13 @@ struct RootView: View {
         .task {
             await WarmUp.run(app)
         }
+        .task(id: AccountModel.shared.account?.username) { await app.syncNodes(force: true) }
+        .alert(tr("That did not work"), isPresented: Binding { app.nodeProblem != nil && !app.showsNodes } set: { if !$0 { app.nodeProblem = nil } }) {
+            Button(tr("OK")) {}
+        } message: { Text(app.nodeProblem ?? "") }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
         .sheet(isPresented: $app.showsAccount) {
-            AccountSheet { app.show($0) }.sheetStyle().sheetHeight(400)
+            AccountSheet { app.show($0) }.sheetStyle().sheetHeight(480)
         }
         #if DEBUG
         #if targetEnvironment(macCatalyst)

@@ -14,14 +14,17 @@ import com.marukohe.x2ve.core.HomeTab
 import com.marukohe.x2ve.core.NodeRef
 import com.marukohe.x2ve.core.Storage
 import com.marukohe.x2ve.core.TopicSummary
+import com.marukohe.x2ve.core.V2EXError
+import com.marukohe.x2ve.core.mergeNodes
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import java.time.Instant
 
 @Serializable
 sealed interface Route {
@@ -149,6 +152,16 @@ class AppModel(private val storage: Storage) {
     var isWide by mutableStateOf(false)
     var pinned: List<NodeRef> by mutableStateOf(storage.load<List<NodeRef>>("pinned") ?: emptyList())
         private set
+    /** Names of the pinned nodes that are favorites on the site, as of the last visit. */
+    var siteNodes: Set<String> by mutableStateOf(storage.load<Set<String>>("siteNodes") ?: emptySet())
+        private set
+    /** Why the site did not take the last change to the favorite nodes. */
+    var nodeProblem: String? by mutableStateOf(null)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val site = client
+    private var nodesRead = 0L
+    private var nodeChanges = 0
+    private var nodeTask: Job? = null
     var drawerOpen by mutableStateOf(false)
     var showsNodes by mutableStateOf(false)
     var showsSettings by mutableStateOf(false)
@@ -192,8 +205,45 @@ class AppModel(private val storage: Storage) {
 
     fun isPinned(node: NodeRef) = pinned.any { it.name == node.name }
     fun togglePin(node: NodeRef) {
-        pinned = if (isPinned(node)) pinned.filter { it.name != node.name } else pinned + node
+        val add = !isPinned(node)
+        pin(node, add)
+        if (account.current == null || (!add && node.name !in siteNodes)) return
+        nodeChanges++
+        val previous = nodeTask
+        // One after the other, so that the last tap decides.
+        nodeTask = scope.launch {
+            previous?.join()
+            try {
+                val isFavorite = site.setFavorite(add, node)
+                keep(if (isFavorite) siteNodes + node.name else siteNodes - node.name)
+                if (isFavorite != add) throw V2EXError.Uncertain()
+            } catch (_: V2EXError.LoginRequired) {  // Signed out meanwhile, so this is only about the device
+            } catch (error: V2EXError) {
+                if (isPinned(node) == add) pin(node, !add)
+                nodeProblem = error.text
+            }
+        }
+    }
+
+    private fun pin(node: NodeRef, add: Boolean) {
+        pinned = pinned.filter { it.name != node.name } + if (add) listOf(node) else emptyList()
         storage.save("pinned", pinned)
+    }
+
+    private fun keep(names: Set<String>) { siteNodes = names; storage.save("siteNodes", names) }
+
+    /** Takes over the favorite nodes from the site. Nodes pinned only on this device stay and are never sent there by themselves. */
+    suspend fun syncNodes(force: Boolean = false) {
+        nodeTask?.join()
+        val user = account.current?.username ?: return
+        if (!force && System.currentTimeMillis() - nodesRead < 600_000) return
+        val changes = nodeChanges
+        val nodes = try { site.favoriteNodes() } catch (_: V2EXError) { return }
+        if (changes != nodeChanges || !account.isMe(user)) return
+        nodesRead = System.currentTimeMillis()
+        pinned = mergeNodes(pinned, siteNodes, nodes)
+        storage.save("pinned", pinned)
+        keep(nodes.mapTo(mutableSetOf()) { it.name })
     }
 
     fun isRead(id: Int) = id in readIDs

@@ -159,6 +159,33 @@ public struct V2EXClient: Sendable {
         return PageParser.action("unfavorite", topic: id, in: after) != nil
     }
 
+    /// The signed-in user's favorite nodes.
+    public func favoriteNodes() async throws -> [NodeRef] { try PageParser.favoriteNodes(await signedInPage("/my/nodes")) }
+
+    /// Returns the state the site reports afterwards.
+    public func setFavorite(_ favorite: Bool, node: NodeRef) async throws -> Bool {
+        let path = "/go/\(Self.escape(node.name))"
+        let page = try await signedInPage(path)
+        guard let action = PageParser.nodeAction(favorite ? "favorite" : "unfavorite", in: page) else {
+            if PageParser.nodeAction(favorite ? "unfavorite" : "favorite", in: page) != nil { return favorite }
+            throw V2EXError.unreadable
+        }
+        _ = try await load(action)
+        return PageParser.nodeAction("unfavorite", in: try await signedInPage(path)) != nil
+    }
+
+    public func daily() async throws -> DailyReward { try PageParser.daily(await signedInPage("/mission/daily")) }
+
+    /// Collects today's coins, unless that was already done elsewhere.
+    public func claimDaily() async throws -> DailyReward {
+        let before = try await daily()
+        guard let claim = before.claim else { return before }
+        _ = try await load(claim)
+        let after = try await daily()
+        guard after.isClaimed else { throw V2EXError.uncertain }
+        return after
+    }
+
     public func report(topic id: Int) async throws {
         guard let action = PageParser.action("report", topic: id, in: try await signedInPage("/t/\(id)")) else { throw V2EXError.unreadable }
         _ = try await load(action)

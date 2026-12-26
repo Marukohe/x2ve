@@ -3,10 +3,22 @@
     "zh-Hans": "#%s %s：%s",
     "zh-Hant": "#%s %s：%s"
   },
+  "%s bronze": {
+    "zh-Hans": "%s 铜币",
+    "zh-Hant": "%s 銅幣"
+  },
   "%s days ago": {
     "one": "%s day ago",
     "zh-Hans": "%s 天前",
     "zh-Hant": "%s 天前"
+  },
+  "%s days in a row": {
+    "zh-Hans": "已连续 %s 天",
+    "zh-Hant": "已連續 %s 天"
+  },
+  "%s gold": {
+    "zh-Hans": "%s 金币",
+    "zh-Hant": "%s 金幣"
   },
   "%s hr ago": {
     "zh-Hans": "%s 小时前",
@@ -21,6 +33,10 @@
     "zh-Hans": "%s 条回复",
     "zh-Hant": "%s 則回覆"
   },
+  "%s silver": {
+    "zh-Hans": "%s 银币",
+    "zh-Hant": "%s 銀幣"
+  },
   "%s unread": {
     "zh-Hans": "%s 条未读",
     "zh-Hant": "%s 則未讀"
@@ -32,6 +48,10 @@
   "%s. Showing earlier content.": {
     "zh-Hans": "%s，当前是上次的内容",
     "zh-Hant": "%s，目前是上次的內容"
+  },
+  "+%s bronze": {
+    "zh-Hans": "+%s 铜币",
+    "zh-Hant": "+%s 銅幣"
   },
   "Account": {
     "zh-Hans": "账号",
@@ -125,6 +145,14 @@
     "zh-Hans": "图中的验证码",
     "zh-Hant": "圖中的驗證碼"
   },
+  "Collect": {
+    "zh-Hans": "领取",
+    "zh-Hant": "領取"
+  },
+  "Collected": {
+    "zh-Hans": "已领取",
+    "zh-Hant": "已領取"
+  },
   "Conversation": {
     "zh-Hans": "对话",
     "zh-Hant": "對話"
@@ -140,6 +168,10 @@
   "Creative": {
     "zh-Hans": "创意",
     "zh-Hant": "創意"
+  },
+  "Daily reward": {
+    "zh-Hans": "每日签到",
+    "zh-Hant": "每日簽到"
   },
   "Dark": {
     "zh-Hans": "深色",
@@ -257,6 +289,10 @@
     "zh-Hans": "没有找到这个节点",
     "zh-Hant": "沒有找到這個節點"
   },
+  "No nodes here yet": {
+    "zh-Hans": "还没有收藏节点",
+    "zh-Hant": "還沒有收藏節點"
+  },
   "No notifications yet": {
     "zh-Hans": "还没有提醒",
     "zh-Hant": "還沒有提醒"
@@ -269,6 +305,10 @@
     "zh-Hans": "这里还没有主题",
     "zh-Hant": "這裡還沒有主題"
   },
+  "Nodes": {
+    "zh-Hans": "节点",
+    "zh-Hant": "節點"
+  },
   "Notifications": {
     "zh-Hans": "提醒",
     "zh-Hant": "提醒"
@@ -280,6 +320,10 @@
   "OK": {
     "zh-Hans": "好",
     "zh-Hant": "好"
+  },
+  "Only on this device": {
+    "zh-Hans": "仅在本机",
+    "zh-Hant": "僅在本機"
   },
   "OP": {
     "zh-Hans": "楼主",
@@ -328,6 +372,10 @@
   "Quote": {
     "zh-Hans": "引用",
     "zh-Hant": "引用"
+  },
+  "Remove %s from favorites": {
+    "zh-Hans": "取消收藏%s",
+    "zh-Hant": "取消收藏%s"
   },
   "Remove %s from sidebar": {
     "zh-Hans": "从侧栏移除%s",

@@ -73,6 +73,8 @@ fun Root() {
     val isWide = configuration.screenWidthDp >= 720 && configuration.screenHeightDp >= 480
     if (app.isWide != isWide) app.layoutChanged(isWide)
     var image by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(account.current?.username) { app.syncNodes(force = true) }
+    LaunchedEffect(app.drawerOpen) { if (app.drawerOpen) app.syncNodes() }
     CompositionLocalProvider(LocalOpenLink provides rememberLinks(fromList = false), LocalShowImage provides { image = it }) {
         Box(Modifier.fillMaxSize().background(Palette.canvas)) {
             if (isWide) Columns(hasRoom = configuration.screenWidthDp >= 1000) else Phone()
@@ -82,6 +84,7 @@ fun Root() {
         if (app.showsAccount) AccountSheet { app.showsAccount = false }
         if (app.showsSignIn) SignInSheet { app.showsSignIn = false }
         image?.let { ImageViewer(it) { image = null } }
+        app.nodeProblem?.let { Problem(it) { app.nodeProblem = null } }
     }
 }
 

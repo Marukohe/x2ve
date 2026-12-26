@@ -136,6 +136,33 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(PageParser.problem(page), "Slow down")
     }
 
+    func testDailyReward() throws {
+        func page(_ button: String) -> String {
+            """
+            <div id="Rightbar"><div class="balance_area bigger">2 <img src="/static/img/gold@2x.png" alt="G"> 31 <img src="/static/img/bronze@2x.png" alt="B"></div></div>
+            <div id="Main"><div class="cell"><input type="button" onclick="location.href = '\(button)';"></div><div class="cell">已连续登录 7 天</div></div>
+            """
+        }
+        XCTAssertEqual(try PageParser.daily(page("/mission/daily/redeem?once=5")),
+                       DailyReward(claim: "/mission/daily/redeem?once=5", days: 7, balance: Balance(gold: 2, silver: 0, bronze: 31)))
+        XCTAssertTrue(try PageParser.daily(page("/balance")).isClaimed)
+        XCTAssertThrowsError(try PageParser.daily("<div id=\"Main\">Something else</div>"))
+    }
+
+    func testFavoriteNodes() throws {
+        let page = """
+        <div id="my-nodes"><a class="grid_item" href="/go/a-b" id="n_1"><img src="/a.png"><span class="fav-node-name">Alpha <span>12</span></span></a>
+        <a href="/go/c"><div>Gamma</div></a></div>
+        """
+        let a = NodeRef(name: "a-b", title: "Alpha"), c = NodeRef(name: "c", title: "Gamma"), local = NodeRef(name: "x", title: "X")
+        XCTAssertEqual(try PageParser.favoriteNodes(page), [a, c])
+        XCTAssertEqual(PageParser.nodeAction("favorite", in: "<a href=\"/favorite/node/3?once=9\">"), "/favorite/node/3?once=9")
+        XCTAssertNil(PageParser.nodeAction("favorite", in: "<a href=\"/unfavorite/node/3?once=9\">"))
+        // The first visit adds to what is pinned here; later ones also take away.
+        XCTAssertEqual(NodeRef.merge([local, a], known: [], site: [a, c]), [local, a, c])
+        XCTAssertEqual(NodeRef.merge([local, a, c], known: ["a-b", "c"], site: [c]), [local, c])
+    }
+
     func testSignedOutPage() throws {
         let page = try html("topic-code")
         XCTAssertNil(try PageParser.account(page))

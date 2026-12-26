@@ -62,6 +62,8 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 |---|---|
 | Thank | POST `/thank/topic/{id}?once=` or `/thank/reply/{id}?once=`, answers JSON `{success, message}` |
 | Favorite, report | GET the address found on the topic page: `/favorite`, `/unfavorite` or `/report` + `/topic/{id}?once=` |
+| Favorite node | GET the address found on the node page: `/favorite` or `/unfavorite` + `/node/{number}?once=` |
+| Daily reward | GET `/mission/daily/redeem?once=` as found on `/mission/daily`; without it, today's was already collected |
 | Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor` |
 
 - Ask for JSON when posting a reply (`Accept: application/json`, `X-Requested-With: XMLHttpRequest`), as the site's own page does. The answer is `{success, message}`.
@@ -74,6 +76,10 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - A topic page opens with the title, author and node the list already showed, and only the text below is a placeholder until it loads.
 - Never repeat an action automatically. If the connection breaks after sending, say that it may have gone through.
 - Always confirm before thanking: it spends coins and cannot be undone.
+- The nodes in the sidebar are the user's favorite nodes (`/my/nodes`). Read them after signing in, when the favorites open, and when the sidebar opens if the last time was over ten minutes ago. Changing them in the app changes them on the site; undo it here if that fails, and say why.
+- Nodes pinned before signing in stay and are marked as being only on this device. Never add them to the account without being asked. A node that was a favorite and no longer is one goes away.
+- The favorites page has two parts, topics and nodes.
+- The account sheet shows the coins (`.balance_area`, on every signed-in page) and offers the daily reward. Collect it only when the user taps it, then show how many coins came in.
 - Blocking is local and works signed out. It hides a user's topics, replies and notifications.
 - There is no known way to report a single reply.
 - Signed-in markup comes from the site's public scripts and other open-source clients. No signed-in page has been captured yet, so treat it as unconfirmed.

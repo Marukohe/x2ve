@@ -67,6 +67,13 @@ final class AppModel {
     var showsSettings = false
     var showsSignIn = false
     var showsAccount = false
+    /// Names of the pinned nodes that are favorites on the site, as of the last visit.
+    private(set) var siteNodes: Set<String> { didSet { save(siteNodes, "siteNodes") } }
+    /// Why the site did not take the last change to the favorite nodes.
+    var nodeProblem: String?
+    @ObservationIgnored private var nodesRead = Date.distantPast
+    @ObservationIgnored private var nodeChanges = 0
+    @ObservationIgnored private var nodeTask: Task<Void, Never>?
     @ObservationIgnored let drafts = ReplyDrafts()
     @ObservationIgnored private var read: [Int]  // In the order they were read
     private var readIDs: Set<Int>
@@ -74,6 +81,7 @@ final class AppModel {
     init() {
         feed = Self.load("feed") ?? .tab(.hot)
         pinned = Self.load("pinned") ?? []
+        siteNodes = Self.load("siteNodes") ?? []
         let read: [Int] = Self.load("read") ?? []
         self.read = read
         readIDs = Set(read)
@@ -113,7 +121,40 @@ final class AppModel {
 
     func togglePin(_ node: NodeRef) {
         Haptics.selection()
-        if isPinned(node) { pinned.removeAll { $0.name == node.name } } else { pinned.append(node) }
+        let add = !isPinned(node)
+        pin(node, add)
+        guard AccountModel.shared.account != nil, add || siteNodes.contains(node.name) else { return }
+        nodeChanges += 1
+        // One after the other, so that the last tap decides.
+        nodeTask = Task { [previous = nodeTask] in
+            await previous?.value
+            do {
+                let isFavorite = try await V2EXClient.shared.setFavorite(add, node: node)
+                if isFavorite { siteNodes.insert(node.name) } else { siteNodes.remove(node.name) }
+                if isFavorite != add { throw V2EXError.uncertain }
+            } catch V2EXError.loginRequired {  // Signed out meanwhile, so this is only about the device
+            } catch {
+                if isPinned(node) == add { pin(node, !add) }
+                nodeProblem = error.localizedDescription
+            }
+        }
+    }
+
+    private func pin(_ node: NodeRef, _ add: Bool) {
+        pinned.removeAll { $0.name == node.name }
+        if add { pinned.append(node) }
+    }
+
+    /// Takes over the favorite nodes from the site. Nodes pinned only on this device stay and are never sent there by themselves.
+    func syncNodes(force: Bool = false) async {
+        await nodeTask?.value
+        guard let user = AccountModel.shared.account?.username, force || nodesRead.timeIntervalSinceNow < -600 else { return }
+        let changes = nodeChanges
+        guard let nodes = try? await V2EXClient.shared.favoriteNodes(), changes == nodeChanges, AccountModel.shared.isMe(user) else { return }
+        nodesRead = .now
+        let merged = NodeRef.merge(pinned, known: siteNodes, site: nodes)
+        if merged != pinned { pinned = merged }
+        siteNodes = Set(nodes.map(\.name))
     }
 
     func isRead(_ id: Int) -> Bool { readIDs.contains(id) }

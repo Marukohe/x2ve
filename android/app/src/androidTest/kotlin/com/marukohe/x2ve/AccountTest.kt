@@ -10,7 +10,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -226,6 +228,32 @@ class AccountTest {
         if (!app.isWide) tap("返回")
         see("Members only")
         gone("Spam topic")
+    }
+
+    @Test fun dailyRewardAndFavoriteNodes() {
+        launch()
+        see("Mock topic")
+        tap("打开侧栏")
+        tap("登录")
+        signIn()
+        gone("用户名")
+        see("Alpha")
+        shot("synced-sidebar")
+        tap("账号, 2 条未读")
+        see("1 银币 · 50 铜币"); see("领取"); shot("daily")
+        tap("每日签到")
+        see("+12 铜币"); see("1 银币 · 62 铜币"); shot("daily-collected")
+        tap("收藏")
+        tap("节点")
+        see("取消收藏Beta"); shot("favorite-nodes")
+        tap("取消收藏Beta"); gone("取消收藏Beta")
+        // The hidden sidebar has the node too.
+        rule.onNode(hasText("Alpha") and hasAnyAncestor(hasScrollToKeyAction())).performClick()
+        tap("从侧栏移除"); tap("固定到侧栏")
+        rule.waitUntil(15_000) { "/favorite/node/1\"" in get("/log").substringAfter("/unfavorite/node/1", "") }
+        val log = get("/log")
+        assertEquals(1, log.lines().count { "/mission/daily/redeem" in it })
+        assertTrue(log, "/unfavorite/node/2" in log)
     }
 
     private val isKeyboardVisible: Boolean get() {

@@ -14,11 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +31,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.marukohe.x2ve.core.AccountNotification
+import com.marukohe.x2ve.core.Balance
+import com.marukohe.x2ve.core.DailyReward
 import com.marukohe.x2ve.core.V2EXError
 import com.marukohe.x2ve.core.plainText
 import kotlinx.coroutines.Job
@@ -35,6 +41,37 @@ import kotlinx.coroutines.launch
 @Composable
 fun AccountSheet(close: () -> Unit) {
     val user = account.current ?: return close()
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var daily by remember { mutableStateOf<DailyReward?>(null) }
+    /** Coins collected just now. */
+    var gained by remember { mutableIntStateOf(0) }
+    var isClaiming by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { daily = try { client.daily() } catch (_: V2EXError) { null } }
+    fun claim() {
+        if (isClaiming || daily?.isClaimed == true) return
+        isClaiming = true
+        scope.launch {
+            try {
+                val before = daily?.balance?.total
+                val after = client.claimDaily()
+                val total = after.balance?.total
+                if (before != null && total != null) gained = maxOf(0, total - before)
+                daily = after
+                view.tick()
+            } catch (error: V2EXError) { problem = error.text } finally { isClaiming = false }
+        }
+    }
+    val state = daily
+    val detail = when {
+        isClaiming -> "…"
+        gained > 0 -> tr("+%s bronze", gained)
+        state == null -> null
+        !state.isClaimed -> tr("Collect")
+        else -> state.days?.let { tr("%s days in a row", it) } ?: tr("Collected")
+    }
+    problem?.let { Problem(it) { problem = null } }
     Sheet(tr("Account"), close) { sheet ->
         fun go(route: Route) = sheet.close { app.show(route) }
         Column(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp).clip(cardShape).clickable(onClickLabel = tr("%s's page", user.username), role = Role.Button) {
@@ -46,14 +83,20 @@ fun AccountSheet(close: () -> Unit) {
                 Text(user.username, color = Palette.ink, style = font(18, FontWeight.SemiBold))
                 Symbol("chevron_right", 20, Palette.soft)
             }
+            // Holds its line while loading, so nothing below moves.
+            Text(state?.balance?.text ?: " ", color = Palette.soft, style = font(13))
         }
         ActionList(listOf(
+            ActionItem("redeem", tr("Daily reward"), detail) { claim() },
             ActionItem("notifications", tr("Notifications"), if (account.unread > 0) "${account.unread}" else null) { go(Route.Notifications) },
             ActionItem("bookmark", tr("Favorites")) { go(Route.Favorites) },
             ActionItem("logout", tr("Sign out")) { sheet.close { account.signOut() } },
         ))
     }
 }
+
+private val Balance.text: String
+    get() = listOfNotNull(if (gold > 0) tr("%s gold", gold) else null, if (silver > 0) tr("%s silver", silver) else null, tr("%s bronze", bronze)).joinToString(" · ")
 
 class NotificationStore : ViewModel() {
     var items: List<AccountNotification> by mutableStateOf(emptyList())

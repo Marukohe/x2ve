@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +53,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.marukohe.x2ve.core.Feed
+import com.marukohe.x2ve.core.NodeRef
 import com.marukohe.x2ve.core.TopicSummary
 import com.marukohe.x2ve.core.V2EXError
 import kotlinx.coroutines.Job
@@ -141,6 +146,10 @@ fun FeedScreen(feed: Feed, isList: Boolean, start: @Composable () -> Unit = {}) 
     val store = viewModel(key = "feed $feed") { FeedStore(feed) }
     LaunchedEffect(account.current?.username) { store.accountChanged(account.current?.username) }
     val topics = store.topics.filter { !account.isBlocked(it.author) }
+    // The favorites are topics and nodes.
+    val isFavorites = feed == Feed.Favorites
+    var showsNodes by rememberSaveable { mutableStateOf(false) }
+    if (isFavorites) LaunchedEffect(Unit) { app.syncNodes(force = true) }
     Column(Modifier.fillMaxSize().background(Palette.canvas)) {
         TopBar(feed.title, start) {
             if (feed is Feed.Node) {
@@ -150,7 +159,15 @@ fun FeedScreen(feed: Feed, isList: Boolean, start: @Composable () -> Unit = {}) 
                 }
             }
         }
-        Page(store::refresh) {
+        Page({ if (isFavorites) app.syncNodes(force = true); store.refresh() }) {
+            if (isFavorites) item("tabs") {
+                Pills(listOf(tr("Topics") to false, tr("Nodes") to true), showsNodes, Modifier.readable().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)) { showsNodes = it }
+            }
+            if (showsNodes) {
+                if (app.pinned.isEmpty()) item { Status(tr("No nodes here yet")) }
+                items(app.pinned, { it.name }) { FavoriteNode(it) }
+                return@Page
+            }
             store.error?.let { error ->
                 if (topics.isEmpty()) item { Status(error.text, error is V2EXError.LoginRequired, store::retry) } else item { Earlier(error) }
             }
@@ -158,6 +175,24 @@ fun FeedScreen(feed: Feed, isList: Boolean, start: @Composable () -> Unit = {}) 
             if (topics.isEmpty() && store.error == null) item { if (store.loaded) Status(tr("No topics here yet")) else Loading() }
             if (store.hasMore) item { Loading(24.dp); LaunchedEffect(topics.size) { store.loadMore() } }
         }
+    }
+}
+
+/** One of the nodes that are also in the sidebar. */
+@Composable
+private fun FavoriteNode(node: NodeRef) {
+    Column(Modifier.readable()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Beside the page, the list itself changes to the node, as it does from the sidebar.
+            Row(Modifier.weight(1f).clickable(role = Role.Button) { if (app.isWide) app.select(Feed.Node(node)) else app.open(Route.Node(node)) }.heightIn(min = 54.dp).padding(start = 20.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { NodeIcon(node) }
+                Text(node.title, Modifier.weight(1f), color = Palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(17))
+                if (node.name !in app.siteNodes) Text(tr("Only on this device"), color = Palette.soft, style = font(13))
+            }
+            BarButton("star", tr("Remove %s from favorites", node.title), Modifier.padding(horizontal = 4.dp), Palette.accent, isFilled = true) { app.togglePin(node) }
+        }
+        Hairline(Modifier.padding(start = 58.dp, end = 20.dp))
     }
 }
 

@@ -64,38 +64,26 @@ struct FeedView: View {
     let feed: Feed
     @Environment(AppModel.self) private var app
     @State private var store = FeedStore()
+    /// The favorites are topics and nodes.
+    @State private var showsFavoriteNodes = false
     private let account = AccountModel.shared
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                if let error = store.error, !store.topics.isEmpty {
-                    Text(tr("\(error). Showing earlier content."))
-                        .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
+                if feed == .favorites {
+                    Pills(options: [(tr("Topics"), false), (tr("Nodes"), true)], selection: $showsFavoriteNodes)
+                        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 8)
                 }
-                ForEach(store.topics.filter { !account.isBlocked($0.author) }) { topic in
-                    FeedRow(topic: topic, showsNode: showsNode, stamp: store.stamp).equatable()
-                        .onAppear { if topic.id == store.trigger { Task { await store.loadMore(feed) } } }
-                }
-                if store.topics.isEmpty {
-                    if let error = store.error {
-                        StatusView(title: error, signIn: store.needsSignIn) { Task { await store.refresh(feed) } }
-                    } else if store.loaded {
-                        StatusView(title: tr("No topics here yet"))
-                    } else {
-                        ProgressView().padding(.vertical, 160)
-                    }
-                } else if store.hasMore {
-                    ProgressView().padding(.vertical, 24)
-                        .task(id: store.topics.count) { await store.loadMore(feed) }
-                }
+                if showsFavoriteNodes { FavoriteNodes() } else { topics }
             }
             .padding(.bottom, 24).readableWidth()
         }
         .background(Color.canvas)
-        .refreshable { await Task { await store.refresh(feed) }.value }
+        .refreshable { await Task { await refresh() }.value }
         .task { await store.open(feed) }
-        .onChange(of: app.refreshes) { Task { await store.refresh(feed) } }
+        .task { if feed == .favorites { await app.syncNodes(force: true) } }
+        .onChange(of: app.refreshes) { Task { await refresh() } }
         .onChange(of: account.account?.username) { Task { await store.refresh(feed) } }
         .navigationTitle(feed.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -103,7 +91,7 @@ struct FeedView: View {
             // A mouse cannot pull to refresh.
             if Platform.isMac {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { Task { await store.refresh(feed) } } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Color.ink) }
+                    Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise").foregroundStyle(Color.ink) }
                         .accessibilityLabel(tr("Refresh"))
                 }
             }
@@ -119,8 +107,71 @@ struct FeedView: View {
         }
     }
 
+    private func refresh() async {
+        async let nodes: Void = feed == .favorites ? app.syncNodes(force: true) : ()
+        await store.refresh(feed)
+        await nodes
+    }
+
+    @ViewBuilder
+    private var topics: some View {
+        if let error = store.error, !store.topics.isEmpty {
+            Text(tr("\(error). Showing earlier content."))
+                .font(.app(13)).foregroundStyle(Color.soft).padding(.vertical, 10)
+        }
+        ForEach(store.topics.filter { !account.isBlocked($0.author) }) { topic in
+            FeedRow(topic: topic, showsNode: showsNode, stamp: store.stamp).equatable()
+                .onAppear { if topic.id == store.trigger { Task { await store.loadMore(feed) } } }
+        }
+        if store.topics.isEmpty {
+            if let error = store.error {
+                StatusView(title: error, signIn: store.needsSignIn) { Task { await store.refresh(feed) } }
+            } else if store.loaded {
+                StatusView(title: tr("No topics here yet"))
+            } else {
+                ProgressView().padding(.vertical, 160)
+            }
+        } else if store.hasMore {
+            ProgressView().padding(.vertical, 24)
+                .task(id: store.topics.count) { await store.loadMore(feed) }
+        }
+    }
+
     private var showsNode: Bool {
         if case .node = feed { false } else { true }
+    }
+}
+
+/// The same nodes as in the sidebar.
+private struct FavoriteNodes: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if app.pinned.isEmpty { StatusView(title: tr("No nodes here yet")) }
+        ForEach(app.pinned) { node in
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    // Beside the page, the list itself changes to the node, as it does from the sidebar.
+                    Button { if Layout.shared.isWide { app.select(.node(node)) } else { openRoute(.node(node)) } } label: {
+                        HStack(spacing: 12) {
+                            NodeIcon(node: node).frame(width: 26, height: 26)
+                            Text(node.title).font(.app(17)).foregroundStyle(Color.ink).lineLimit(1)
+                            Spacer(minLength: 8)
+                            if !app.siteNodes.contains(node.name) { Text(tr("Only on this device")).font(.app(13)).foregroundStyle(Color.soft) }
+                        }
+                        .padding(.leading, 20).frame(minHeight: 54).contentShape(Rectangle())
+                    }
+                    Button { app.togglePin(node) } label: {
+                        Image(systemName: "star.fill").font(.system(size: 15)).foregroundStyle(Color.brand)
+                            .frame(width: 54, height: 54).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(tr("Remove \(node.title) from favorites"))
+                }
+                .buttonStyle(.plain)
+                Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 58).padding(.trailing, 20)
+            }
+        }
     }
 }
 

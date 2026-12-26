@@ -166,6 +166,27 @@ class CoreTest {
         assertEquals("@ann\n\n- hi", V2EXClient.content("- hi", reply(1, "ann", ""), linked = true))
     }
 
+    @Test fun dailyReward() {
+        fun page(button: String) = """
+            <div id="Rightbar"><div class="balance_area bigger">2 <img src="/static/img/gold@2x.png" alt="G"> 31 <img src="/static/img/bronze@2x.png" alt="B"></div></div>
+            <div id="Main"><div class="cell"><input type="button" onclick="location.href = '$button';"></div><div class="cell">已连续登录 7 天</div></div>"""
+        assertEquals(DailyReward("/mission/daily/redeem?once=5", 7, Balance(2, 0, 31)), PageParser.daily(page("/mission/daily/redeem?once=5")))
+        assertTrue(PageParser.daily(page("/balance")).isClaimed)
+        assertTrue(runCatching { PageParser.daily("<div id=\"Main\">Something else</div>") }.exceptionOrNull() is V2EXError.Unreadable)
+    }
+
+    @Test fun favoriteNodes() {
+        val page = """<div id="my-nodes"><a class="grid_item" href="/go/a-b" id="n_1"><img src="/a.png"><span class="fav-node-name">Alpha <span>12</span></span></a>
+            <a href="/go/c"><div>Gamma</div></a></div>"""
+        val a = NodeRef("a-b", "Alpha"); val c = NodeRef("c", "Gamma"); val local = NodeRef("x", "X")
+        assertEquals(listOf(a, c), PageParser.favoriteNodes(page))
+        assertEquals("/favorite/node/3?once=9", PageParser.nodeAction("favorite", "<a href=\"/favorite/node/3?once=9\">"))
+        assertNull(PageParser.nodeAction("favorite", "<a href=\"/unfavorite/node/3?once=9\">"))
+        // The first visit adds to what is pinned here; later ones also take away.
+        assertEquals(listOf(local, a, c), mergeNodes(listOf(local, a), emptySet(), listOf(a, c)))
+        assertEquals(listOf(local, c), mergeNodes(listOf(local, a, c), setOf("a-b", "c"), listOf(c)))
+    }
+
     @Test fun cookies() {
         val saved = mutableMapOf<String, String>()
         val storage = object : Storage {
