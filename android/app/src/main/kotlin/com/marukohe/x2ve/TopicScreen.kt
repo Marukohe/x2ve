@@ -82,6 +82,7 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val context = LocalContext.current
     var onlyOP by remember { mutableStateOf(false) }
     var showsActions by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Reply?>(null) }
@@ -94,7 +95,10 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
     store.notice?.let { notice -> LaunchedEffect(notice) { view.tick(); delay(2500); store.notice = null } }
 
     Column(Modifier.fillMaxSize().background(Palette.canvas)) {
-        TopBar("", { if (!isRoot) BackButton() }) { BarButton("more_horiz", tr("More")) { showsActions = true } }
+        TopBar("", { if (!isRoot) BackButton() }) {
+            BarButton("share", tr("Share")) { shareLink(context, "https://www.v2ex.com/t/$id", store.heading?.title) }
+            BarButton("more_horiz", tr("More")) { showsActions = true }
+        }
         Box(Modifier.weight(1f).imePadding(), contentAlignment = Alignment.TopCenter) {
             val topic = store.topic
             val side = Modifier.readable().fillMaxWidth().padding(horizontal = 20.dp)
@@ -168,10 +172,7 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
             confirmButton = { TextButton({ thanking = null; store.thank(target) }) { Text(tr("Send thanks"), style = font(15, FontWeight.SemiBold)) } },
             dismissButton = { TextButton({ thanking = null }) { Text(tr("Cancel"), color = Palette.ink, style = font(15)) } })
     }
-    store.problem?.let { text ->
-        AlertDialog({ store.problem = null }, containerColor = Palette.card, title = { Text(tr("That did not work"), style = font(19, FontWeight.SemiBold)) },
-            text = { Text(text, color = Palette.soft, style = font(15, spacing = 1.45f)) }, confirmButton = { TextButton({ store.problem = null }) { Text(tr("OK"), style = font(15)) } })
-    }
+    store.problem?.let { Problem(it) { store.problem = null } }
 }
 
 /** While writing, a tap anywhere on the topic hides the keyboard and does nothing else. */
@@ -352,7 +353,6 @@ private fun TopicActions(store: TopicStore, onlyOP: Boolean, close: () -> Unit, 
             if (!isOther) null else ActionItem("favorite", if (isThanked) tr("Already thanked") else tr("Thank the author"), isFilled = isThanked) { sheet.close { if (!isThanked) thank() } },
             ActionItem("bookmark", if (isFavorite) tr("Remove from favorites") else tr("Add to favorites"), isFilled = isFavorite) { sheet.close(favorite) },
             ActionItem("person", if (onlyOP) tr("Show all replies") else tr("OP only")) { sheet.close(toggleOP) },
-            ActionItem("share", tr("Share")) { sheet.close { shareLink(context, url) } },
             ActionItem("link", tr("Copy link")) { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(url, url))); sheet.close {} } },
             ActionItem("open_in_browser", tr("Open in browser")) { sheet.close { openOutside(context, url) } },
             if (!isOther) null else ActionItem("flag", tr("Report topic")) { sheet.close(report) },
@@ -361,5 +361,9 @@ private fun TopicActions(store: TopicStore, onlyOP: Boolean, close: () -> Unit, 
     }
 }
 
-fun shareLink(context: Context, url: String) =
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+/** Sends the title along, since an address alone says little. */
+fun shareLink(context: Context, url: String, title: String?) {
+    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, listOfNotNull(title, url).joinToString("\n"))
+    if (title != null) intent.putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TITLE, title)
+    context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}

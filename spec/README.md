@@ -80,6 +80,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - Nodes pinned before signing in stay and are marked as being only on this device. Never add them to the account without being asked. A node that was a favorite and no longer is one goes away.
 - The favorites page has two parts, topics and nodes.
 - The account sheet shows the coins (`.balance_area`, on every signed-in page) and offers the daily reward. Collect it only when the user taps it, then show how many coins came in.
+- Sharing a topic is a button at the top of its page. Send its title along with the address.
 - Blocking is local and works signed out. It hides a user's topics, replies and notifications.
 - There is no known way to report a single reply.
 - Signed-in markup comes from the site's public scripts and other open-source clients. No signed-in page has been captured yet, so treat it as unconfirmed.

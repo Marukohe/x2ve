@@ -261,6 +261,13 @@ struct TopicView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                let title = store.heading?.title ?? "V2EX"
+                ShareLink(item: URL(string: "https://www.v2ex.com/t/\(store.id)")!, subject: Text(title), preview: SharePreview(title)) {
+                    Image(systemName: "square.and.arrow.up").foregroundStyle(Color.ink)
+                }
+                .accessibilityLabel(tr("Share"))
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showsActions = true } label: { Image(systemName: "ellipsis").foregroundStyle(Color.ink) }
                     .accessibilityLabel(tr("More"))
             }
@@ -638,7 +645,7 @@ private struct TopicActions: View {
 
     /// Thanking, reporting and blocking are for other people's topics.
     private static func isOther(_ author: String) -> Bool { !author.isEmpty && !AccountModel.shared.isMe(author) }
-    static func count(author: String) -> Int { isOther(author) ? 8 : 5 }
+    static func count(author: String) -> Int { isOther(author) ? 7 : 4 }
 
     var body: some View {
         let isFavorite = access?.favorited == true, isThanked = access?.thanked == true
@@ -655,7 +662,6 @@ private struct TopicActions: View {
                     choose(.favorite)
                 },
                 ActionItem(icon: "person", title: onlyOP ? tr("Show all replies") : tr("OP only")) { onlyOP.toggle(); dismiss() },
-                ActionItem(icon: "square.and.arrow.up", title: tr("Share")) { share() },
                 ActionItem(icon: "link", title: tr("Copy link")) { UIPasteboard.general.url = url; Haptics.light(); dismiss() },
                 ActionItem(icon: "safari", title: tr("Open in browser")) {
                     // openURL would open V2EX links inside the app.
@@ -670,16 +676,6 @@ private struct TopicActions: View {
                 ActionItem(icon: "nosign", title: tr("Block \(author)")) { dismiss(); account.block(author); app.path.removeLast() }
             ]))
             Spacer(minLength: 0)
-        }
-    }
-
-    private func share() {
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        dismiss()
-        // Present from the window once this sheet is gone.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } }
-                .first?.rootViewController?.present(sheet, animated: true)
         }
     }
 }

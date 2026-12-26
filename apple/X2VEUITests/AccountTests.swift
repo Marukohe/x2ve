@@ -452,6 +452,15 @@ final class AccountTests: XCTestCase {
         for action in ["/unfavorite/node/2", "/unfavorite/node/1", "/favorite/node/1"] { XCTAssertTrue(log.contains("\"" + action), log) }
     }
 
+    func testShare() {
+        launch("t/7")
+        see("Body of the topic")
+        tap("分享")
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        shot("share")
+    }
+
     func testReportAndBlock() async throws {
         launch("t/7")
         see("Buy my things")
