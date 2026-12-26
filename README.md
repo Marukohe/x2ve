@@ -1,0 +1,32 @@
+<img src="apple/X2VE/Assets.xcassets/AppIcon.appiconset/light.png" width="96" alt="x2ve icon">
+
+# x2ve
+
+An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Android, with a native interface on each.
+
+- Read home tabs, nodes, topics and member pages without signing in
+- Replies shown as threads, with their floor numbers
+- Reply in Markdown, thank, favorite, block and report
+- Notifications and the daily check-in
+- Three columns on wide screens, dark mode and adjustable text size
+- Simplified Chinese, Traditional Chinese and English
+
+## Build
+
+| Folder | Contents | Needs |
+|---|---|---|
+| [`apple/`](apple/README.md) | SwiftUI app for iOS 17, iPadOS 17, macOS 14 or later | Xcode |
+| [`android/`](android/README.md) | Compose app for Android 8 or later | JDK 21, Android SDK |
+| [`spec/`](spec/README.md) | Conventions and test samples shared by the apps | |
+
+Each folder's README has the details.
+
+## Privacy
+
+The app talks to V2EX directly. Your password is sent only to V2EX and is not stored; the session stays on your device.
+
+## License
+
+[MIT](LICENSE). The Android icons come from [Material Symbols](https://github.com/google/material-design-icons), under the Apache License 2.0.
+
+x2ve is not affiliated with V2EX.
