@@ -18,6 +18,8 @@ extension Color {
     static let track = pair(0xE9E9EC, 0x202022)
     static let thumb = pair(0xFFFFFF, 0x4A4A4E)
     static let subtle = pair(0xF2F2F3, 0x202022)
+    /// Under a Mac's pointer; must stay weaker than `selected`.
+    static let hover = Color.primary.opacity(0.045)
     static let hairline = pair(0xE8E8EA, 0x2C2C2E)
     static let ink = pair(0x18181B, 0xF2F2F5)
     static let soft = pair(0x6E6E76, 0x9C9CA5)
@@ -48,7 +50,7 @@ extension Font {
     /// Follows the system text size, multiplied by the in-app text size setting.
     @MainActor
     static func app(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        .system(size: UIFontMetrics.default.scaledValue(for: size * Settings.shared.textScale), weight: weight, design: design)
+        .system(size: UIFontMetrics.default.scaledValue(for: Platform.textSize(size) * Settings.shared.textScale), weight: weight, design: design)
     }
 }
 
@@ -58,6 +60,13 @@ enum Platform {
     #else
     static let isMac = false
     #endif
+
+    /// A Mac is used from farther away than a hand but with a precise pointer, so everything is drawn smaller there.
+    static let textScale: CGFloat = isMac ? 0.88 : 1
+    /// Small text would get too small to read.
+    static func textSize(_ size: CGFloat) -> CGFloat { isMac ? max(size * textScale, min(size, 12)) : size }
+    /// Picks the size for a finger or for a pointer.
+    static func size(_ touch: CGFloat, mac: CGFloat) -> CGFloat { isMac ? mac : touch }
 }
 
 @MainActor
@@ -135,15 +144,41 @@ struct RoundButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .glassCircle()
+            if Platform.isMac {
+                Image(systemName: icon).font(.system(size: 14)).foregroundStyle(tint)
+                    .frame(width: 30, height: 30).hoverFill(radius: 8)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .glassCircle()
+            }
         }
         .buttonStyle(.plain)
+        .help(Platform.isMac ? label : "")
         .accessibilityLabel(label)
+    }
+}
+
+/// Lights up what a Mac's pointer is over. Touch screens have no use for it.
+private struct HoverFill: ViewModifier {
+    let radius: CGFloat
+    let inset: CGFloat
+    @State private var isOver = false
+
+    func body(content: Content) -> some View {
+        content.contentShape(Rectangle())
+            .background { if isOver { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.hover).padding(.horizontal, inset) } }
+            .onHover { isOver = $0 }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func hoverFill(radius: CGFloat, inset: CGFloat = 0) -> some View {
+        if Platform.isMac { modifier(HoverFill(radius: radius, inset: inset)) } else { self }
     }
 }
 
@@ -163,7 +198,7 @@ struct SheetHeader: View {
                 Spacer()
             }
         }
-        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
+        .padding(.horizontal, Platform.size(18, mac: 12)).padding(.top, Platform.size(18, mac: 12)).padding(.bottom, Platform.size(10, mac: 8))
     }
 }
 

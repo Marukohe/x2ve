@@ -202,6 +202,7 @@ struct ReplyBar: View {
     /// Set while signed out: asks to sign in instead of writing.
     let signIn: (() -> Void)?
     @State private var previewHeight: CGFloat = 60
+    private static let buttonSize = Platform.size(44, mac: 36)
     /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
     @State private var width = Layout.shared.textWidth + 16
 
@@ -217,7 +218,7 @@ struct ReplyBar: View {
         // Keeps its full width inside the button, so opening only uncovers it and the text is never laid out again.
         .frame(width: width)
         .opacity(state.isActive ? 1 : 0).allowsHitTesting(state.isActive).accessibilityHidden(!state.isActive)
-        .frame(width: state.isActive ? nil : 44, height: state.isActive ? nil : 44, alignment: .bottomTrailing)
+        .frame(width: state.isActive ? nil : Self.buttonSize, height: state.isActive ? nil : Self.buttonSize, alignment: .bottomTrailing)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay { if !state.isActive { button.transition(.opacity) } }
         .glassBar(isWriting: state.isActive)
@@ -230,9 +231,9 @@ struct ReplyBar: View {
     private var button: some View {
         Button { if let signIn { signIn() } else { state.focus() } } label: {
             // The accent color says that an unsent reply is waiting.
-            Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium))
+            Image(systemName: "square.and.pencil").font(.system(size: Platform.size(17, mac: 14), weight: .medium))
                 .foregroundStyle(state.isEmpty ? Color.ink : .brand).offset(y: -1)
-                .frame(width: 44, height: 44).contentShape(Circle())
+                .frame(width: Self.buttonSize, height: Self.buttonSize).contentShape(Circle())
         }
         .buttonStyle(.plain).accessibilityLabel(tr("Write a reply"))
     }
@@ -417,7 +418,7 @@ final class ReplyEditor: UITextView, UITextViewDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     fileprivate func updateFont() {
-        let size = UIFontMetrics.default.scaledValue(for: 17) * CGFloat(Settings.shared.textScale)
+        let size = UIFontMetrics.default.scaledValue(for: 17) * CGFloat(Settings.shared.textScale) * Platform.textScale
         if font?.pointSize != size { font = .systemFont(ofSize: size); measure() }
         accessibilityLabel = tr("Write a reply")
     }

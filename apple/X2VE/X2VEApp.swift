@@ -9,7 +9,8 @@ struct X2VEApp: App {
         WindowGroup {
             RootView().environment(app)
                 .background(WindowAppearance(style: Settings.shared.appearance.style))
-                .tint(.brand)
+                // A Mac fills tinted toolbar buttons with the color. Its own accent color is the same blue anyway.
+                .tint(Platform.isMac ? nil : .brand)
         }
         .defaultSize(windowSize)
         .commands { menus }
@@ -55,8 +56,8 @@ struct RootView: View {
             }
         }
         .onChange(of: isWide, initial: true) { Layout.shared.isWide = isWide; app.layoutChanged(isWide: isWide) }
-        .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle().macSheet(height: 640) }
-        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 540) }
+        .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle().macSheet(height: 560) }
+        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 270) }
         .onChange(of: app.drawerOpen) { _, open in
             guard open else { return }
             Task { await app.syncNodes() }

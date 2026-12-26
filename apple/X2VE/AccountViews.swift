@@ -104,12 +104,12 @@ struct ActionList: View {
                 }
                 Button(action: item.action) {
                     HStack(spacing: 14) {
-                        Image(systemName: item.icon).font(.system(size: 17)).frame(width: 22)
+                        Image(systemName: item.icon).font(.system(size: Platform.size(17, mac: 14))).frame(width: 22)
                         Text(item.title).font(.app(16))
                         Spacer()
                         if let detail = item.detail { Text(detail).font(.app(15)).monospacedDigit().foregroundStyle(Color.brand) }
                     }
-                    .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: isPopover ? 46 : 52).contentShape(Rectangle())
+                    .foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: isPopover ? Platform.size(46, mac: 34) : 52).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

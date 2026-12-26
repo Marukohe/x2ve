@@ -22,10 +22,10 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(HomeTab.allCases) { tab in
                         row(.tab(tab)) {
-                            Image(systemName: tab.icon).font(.system(size: 17)).foregroundStyle(Color.ink)
+                            Image(systemName: tab.icon).font(.system(size: Platform.size(17, mac: 14))).foregroundStyle(Color.ink)
                         }
                     }
-                    Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 10)
+                    Rectangle().fill(Color.hairline).frame(height: 1).padding(.horizontal, 12).padding(.vertical, Platform.size(10, mac: 7))
                     ForEach(app.pinned) { node in
                         row(.node(node)) { NodeIcon(node: node) }
                     }
@@ -64,7 +64,7 @@ struct Sidebar: View {
                     Spacer()
                     accountButton
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
+                .padding(.horizontal, Platform.size(20, mac: 12)).padding(.vertical, 8)
             }
         }
     }
@@ -74,7 +74,7 @@ struct Sidebar: View {
         let model = AccountModel.shared
         if let account = model.account {
             Button { app.showsAccount = true } label: {
-                Avatar(url: account.avatar, size: 44)
+                Avatar(url: account.avatar, size: Platform.size(44, mac: 26))
                     .overlay(alignment: .topTrailing) {
                         if model.unread > 0 {
                             Text(model.unread > 99 ? "99+" : "\(model.unread)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
@@ -94,15 +94,16 @@ struct Sidebar: View {
     private func row(_ feed: Feed, @ViewBuilder icon: () -> some View) -> some View {
         let isSelected = app.feed == feed
         return Button { app.select(feed) } label: {
-            HStack(spacing: 12) {
-                icon().frame(width: 26, height: 26)
+            HStack(spacing: Platform.size(12, mac: 8)) {
+                icon().frame(width: Platform.size(26, mac: 22), height: Platform.size(26, mac: 22))
                 if !isCompact {
-                    Text(feed.title).font(.app(17)).foregroundStyle(Color.ink).lineLimit(1)
+                    Text(feed.title).font(.app(Platform.size(17, mac: 16))).foregroundStyle(Color.ink).lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }
-            .padding(.horizontal, isCompact ? 0 : 12).frame(maxWidth: .infinity, minHeight: 46)
-            .background(isSelected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, isCompact ? 0 : 12).frame(maxWidth: .infinity, minHeight: Platform.size(46, mac: 32))
+            .background(isSelected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: Platform.size(14, mac: 8), style: .continuous))
+            .hoverFill(radius: 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

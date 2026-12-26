@@ -29,7 +29,7 @@ struct NodesSheet: View {
                 TextField(tr("Search nodes"), text: $query).font(.app(16))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
-            .padding(.horizontal, 14).frame(minHeight: 44).background(Color.card, in: Capsule())
+            .padding(.horizontal, 14).frame(minHeight: Platform.size(44, mac: 32)).background(Color.card, in: Capsule())
             .padding(.horizontal, 18).padding(.bottom, 12)
 
             if let problem = app.nodeProblem {
@@ -90,12 +90,12 @@ private struct NodeRow: View {
                     Spacer(minLength: 8)
                     Text(node.topics.formatted()).font(.app(13)).monospacedDigit().foregroundStyle(Color.soft)
                 }
-                .padding(.leading, 16).frame(minHeight: 50).contentShape(Rectangle())
+                .padding(.leading, 16).frame(minHeight: Platform.size(50, mac: 36)).contentShape(Rectangle())
             }
             Button { app.togglePin(node.ref) } label: {
                 Image(systemName: app.isPinned(node.ref) ? "star.fill" : "star")
                     .font(.system(size: 15)).foregroundStyle(app.isPinned(node.ref) ? Color.brand : Color.soft)
-                    .frame(width: 48, height: 50).contentShape(Rectangle())
+                    .frame(width: 48, height: Platform.size(50, mac: 36)).contentShape(Rectangle())
             }
             .accessibilityLabel(app.isPinned(node.ref) ? tr("Remove \(node.title) from sidebar") : tr("Pin \(node.title) to sidebar"))
         }
@@ -113,24 +113,18 @@ struct SettingsSheet: View {
         VStack(spacing: 0) {
             SheetHeader(title: tr("Settings"))
             ScrollView {
-                VStack(spacing: 22) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(tr("Appearance"))
-                        Pills(options: Appearance.allCases.map { ($0.title, $0) }, selection: $settings.appearance)
+                VStack(spacing: Platform.size(22, mac: 14)) {
+                    choices {
+                        choice(tr("Appearance")) {
+                            Pills(options: Appearance.allCases.map { ($0.title, $0) }, selection: $settings.appearance)
+                        }
+                        choice(tr("Language")) {
+                            Pills(options: Language.allCases.map { ($0.title, $0) }, selection: $localization.choice)
+                        }
+                        choice(tr("Text size")) {
+                            Pills(options: Settings.textScales.map { ($0.title, $0.value) }, selection: $settings.textScale)
+                        }
                     }
-                    .padding(16).cardSurface()
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(tr("Language"))
-                        Pills(options: Language.allCases.map { ($0.title, $0) }, selection: $localization.choice)
-                    }
-                    .padding(16).cardSurface()
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(tr("Text size"))
-                        Pills(options: Settings.textScales.map { ($0.title, $0.value) }, selection: $settings.textScale)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(16).cardSurface()
 
                     VStack(spacing: 0) {
                         if !Platform.isMac {
@@ -148,7 +142,7 @@ struct SettingsSheet: View {
                                 Spacer()
                                 if cleared { Text(tr("Cleared")).foregroundStyle(Color.soft) }
                             }
-                            .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+                            .padding(.horizontal, 16).frame(minHeight: Platform.size(54, mac: 42)).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -175,6 +169,29 @@ struct SettingsSheet: View {
             }
         }
     }
+
+    /// One card with a line for each choice on a Mac, a card for each elsewhere.
+    @ViewBuilder
+    private func choices(@ViewBuilder _ content: () -> some View) -> some View {
+        if Platform.isMac { VStack(spacing: 12, content: content).padding(14).cardSurface() } else { content() }
+    }
+
+    @ViewBuilder
+    private func choice(_ title: String, @ViewBuilder _ pills: () -> some View) -> some View {
+        if Platform.isMac {
+            HStack(spacing: 12) {
+                Text(title).lineLimit(1)
+                Spacer(minLength: 0)
+                pills().frame(width: 330)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title)
+                pills()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(16).cardSurface()
+        }
+    }
 }
 
 struct Pills<Value: Equatable>: View {
@@ -186,9 +203,9 @@ struct Pills<Value: Equatable>: View {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 let isSelected = option.value == selection
                 Button { Haptics.selection(); selection = option.value } label: {
-                    Text(option.title).font(.app(14, isSelected ? .semibold : .regular))
+                    Text(option.title).font(.app(Platform.size(14, mac: 13), isSelected ? .semibold : .regular))
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .frame(maxWidth: .infinity, minHeight: Platform.size(36, mac: 24))
                         .background {
                             if isSelected { Capsule().fill(Color.thumb).shadow(color: .black.opacity(0.12), radius: 3, y: 1) }
                         }
@@ -198,6 +215,6 @@ struct Pills<Value: Equatable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(4).background(Color.track, in: Capsule())
+        .padding(Platform.size(4, mac: 2)).background(Color.track, in: Capsule())
     }
 }

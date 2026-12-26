@@ -1,5 +1,8 @@
 import SwiftUI
 import X2VEKit
+#if targetEnvironment(macCatalyst)
+import AppKit
+#endif
 
 /// Wide windows show the sidebar, a list and the open page side by side; narrow ones work like a phone.
 @MainActor @Observable
@@ -70,7 +73,9 @@ extension View {
     /// Scrolling sheets have no height of their own, which makes the Mac pick a very small one.
     @ViewBuilder
     func macSheet(height: CGFloat) -> some View {
-        if Platform.isMac { frame(width: 480, height: height) } else { self }
+        if Platform.isMac {
+            if #available(iOS 18, *) { frame(width: 480, height: height).presentationSizing(.fitted) } else { frame(width: 480, height: height) }
+        } else { self }
     }
 
     /// A sheet exactly as high as its content: at the bottom of a phone, a small card in the middle of a wide window.
@@ -227,7 +232,7 @@ struct SplitRoot: View {
 enum SidebarSize {
     static let key = "sidebarWidth"
     static let compact = 76.0
-    static let standard = 220.0
+    static let standard = Platform.isMac ? 200.0 : 220.0
     static let named = 170.0...320.0
 
     static func nearest(_ width: Double) -> Double {
@@ -285,10 +290,7 @@ private struct SidebarHandle: View {
     @AppStorage("sidebarNamedWidth") private var named = SidebarSize.standard
 
     var body: some View {
-        Capsule().fill(Color.soft.opacity(start == nil ? 0.35 : 0.8)).frame(width: 4, height: 36)
-            .frame(width: 20).frame(maxHeight: 120).contentShape(Rectangle())
-            .hoverEffect()
-            .onTapGesture { withAnimation(.snappy) { toggle() } }
+        grip
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
                 .onChanged { drag in
                     let from = start ?? width
@@ -306,6 +308,22 @@ private struct SidebarHandle: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { toggle() }
     }
+
+    #if targetEnvironment(macCatalyst)
+    /// As in other Mac apps, the edge itself can be dragged; only the pointer shows it.
+    private var grip: some View {
+        Color.clear.frame(width: 10).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .onHover { isOver in if isOver { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .onTapGesture(count: 2) { withAnimation(.snappy) { toggle() } }
+    }
+    #else
+    private var grip: some View {
+        Capsule().fill(Color.soft.opacity(start == nil ? 0.35 : 0.8)).frame(width: 4, height: 36)
+            .frame(width: 20).frame(maxHeight: 120).contentShape(Rectangle())
+            .hoverEffect()
+            .onTapGesture { withAnimation(.snappy) { toggle() } }
+    }
+    #endif
 
     private func toggle() { width = width == SidebarSize.compact ? named : SidebarSize.compact }
 }

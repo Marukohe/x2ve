@@ -21,7 +21,7 @@ struct SelectableText: UIViewRepresentable {
     static func dismantleUIView(_ view: ProseView, coordinator: Coordinator) { ProsePool.recycle(view) }
 
     /// Matches app fonts: the system text size times the setting in the app.
-    static var scale: CGFloat { UIFontMetrics.default.scaledValue(for: 1000) / 1000 * Settings.shared.textScale }
+    static var scale: CGFloat { UIFontMetrics.default.scaledValue(for: 1000) / 1000 * Settings.shared.textScale * Platform.textScale }
 
     func updateUIView(_ view: ProseView, context: Context) {
         context.coordinator.openURL = openURL

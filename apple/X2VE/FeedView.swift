@@ -160,11 +160,11 @@ private struct FavoriteNodes: View {
                             Spacer(minLength: 8)
                             if !app.siteNodes.contains(node.name) { Text(tr("Only on this device")).font(.app(13)).foregroundStyle(Color.soft) }
                         }
-                        .padding(.leading, 20).frame(minHeight: 54).contentShape(Rectangle())
+                        .padding(.leading, 20).frame(minHeight: Platform.size(54, mac: 38)).contentShape(Rectangle())
                     }
                     Button { app.togglePin(node) } label: {
                         Image(systemName: "star.fill").font(.system(size: 15)).foregroundStyle(Color.brand)
-                            .frame(width: 54, height: 54).contentShape(Rectangle())
+                            .frame(width: 54, height: Platform.size(54, mac: 38)).contentShape(Rectangle())
                     }
                     .accessibilityLabel(tr("Remove \(node.title) from favorites"))
                 }
@@ -193,9 +193,10 @@ private struct FeedRow: View, Equatable {
                 TopicRow(topic: topic, showsNode: showsNode, isRead: app.isRead(topic.id) && !isOpen, stamp: stamp).equatable()
             }
             .buttonStyle(RowButtonStyle())
-            .background { if isOpen { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.selected).padding(.horizontal, 8) } }
+            .background { if isOpen { RoundedRectangle(cornerRadius: Platform.size(14, mac: 10), style: .continuous).fill(Color.selected).padding(.horizontal, 8) } }
+            .hoverFill(radius: 10, inset: 8)
             .memberTarget(topic.author, avatar: topic.avatar)
-            Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 68).padding(.trailing, 20)
+            Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 32 + TopicRow.avatar).padding(.trailing, 20)
         }
     }
 }
@@ -210,6 +211,7 @@ struct TopicRow: View, Equatable {
     let topic: TopicSummary
     let showsNode: Bool
     let isRead: Bool
+    static let avatar = Platform.size(36, mac: 32)
     /// Off on the author's own page.
     var showsAuthor = true
     /// Changes when the age has to be written again.
@@ -217,7 +219,7 @@ struct TopicRow: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            if showsAuthor { Avatar(url: topic.avatar, size: 36) }
+            if showsAuthor { Avatar(url: topic.avatar, size: Self.avatar) }
             VStack(alignment: .leading, spacing: 6) {
                 Text(topic.title)
                     .font(.app(17)).lineSpacing(3)
@@ -233,7 +235,7 @@ struct TopicRow: View, Equatable {
                     .accessibilityLabel(tr("\(topic.replies) replies"))
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
+        .padding(.horizontal, 20).padding(.vertical, Platform.size(14, mac: 11))
         .contentShape(Rectangle())
     }
 
