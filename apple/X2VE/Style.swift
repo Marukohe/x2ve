@@ -41,6 +41,7 @@ struct WindowAppearance: UIViewRepresentable {
             window?.overrideUserInterfaceStyle = style
             #if targetEnvironment(macCatalyst)
             window?.windowScene?.sizeRestrictions?.minimumSize = CGSize(width: 820, height: 560)
+            window?.windowScene?.titlebar?.toolbarStyle = .unifiedCompact
             #endif
         }
     }
@@ -140,6 +141,8 @@ struct RoundButton: View {
     let icon: String
     let label: String
     var tint = Color.ink
+    /// Only the icon, without the round glass around it. Always so on a Mac.
+    var isPlain = false
     let action: () -> Void
 
     var body: some View {
@@ -147,6 +150,9 @@ struct RoundButton: View {
             if Platform.isMac {
                 Image(systemName: icon).font(.system(size: 14)).foregroundStyle(tint)
                     .frame(width: 30, height: 30).hoverFill(radius: 8)
+            } else if isPlain {
+                Image(systemName: icon).font(.system(size: 18)).foregroundStyle(tint)
+                    .frame(width: 44, height: 44).contentShape(Rectangle()).hoverEffect()
             } else {
                 Image(systemName: icon)
                     .font(.system(size: 17, weight: .medium))

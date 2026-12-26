@@ -202,7 +202,7 @@ struct ReplyBar: View {
     /// Set while signed out: asks to sign in instead of writing.
     let signIn: (() -> Void)?
     @State private var previewHeight: CGFloat = 60
-    private static let buttonSize = Platform.size(44, mac: 36)
+    private static let buttonSize = Platform.size(44, mac: 32)
     /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
     @State private var width = Layout.shared.textWidth + 16
 

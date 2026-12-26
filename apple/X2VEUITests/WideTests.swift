@@ -96,7 +96,7 @@ final class WideTests: XCTestCase {
         let named = row.frame.width
         XCTAssertTrue((150...240).contains(named), "\(named)")
         shot("size-2-named")
-        handle.tap()
+        handle.doubleTap()
         sleep(1)
         XCTAssertLessThan(row.frame.width, 80)
         XCTAssertTrue(row.isHittable)
@@ -106,7 +106,7 @@ final class WideTests: XCTestCase {
         XCTAssertTrue(handle.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS ' · '")).firstMatch.waitForExistence(timeout: 20))
         XCTAssertLessThan(row.frame.width, 80)
-        handle.tap()
+        handle.doubleTap()
         sleep(1)
         XCTAssertEqual(row.frame.width, named, accuracy: 2)
         drag(-300)
@@ -114,11 +114,11 @@ final class WideTests: XCTestCase {
         row.tap()
         // The width once failed to follow now and then.
         for round in 1...8 {
-            handle.tap()
+            handle.doubleTap()
             sleep(1)
             if round.isMultiple(of: 2) { XCTAssertLessThan(row.frame.width, 80, "\(round)") } else { XCTAssertEqual(row.frame.width, named, accuracy: 2, "\(round)") }
         }
-        handle.tap()
+        handle.doubleTap()
     }
 
     func testColumns() {

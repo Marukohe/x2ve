@@ -283,7 +283,7 @@ private struct SidebarWidth: UIViewControllerRepresentable {
     }
 }
 
-/// The grip on the sidebar's edge: drag to resize, tap to switch between icons and names.
+/// The sidebar's edge: drag to resize, double-tap to switch between icons and names.
 private struct SidebarHandle: View {
     @Binding var width: Double
     @State private var start: Double?
@@ -309,21 +309,14 @@ private struct SidebarHandle: View {
             .accessibilityAction { toggle() }
     }
 
-    #if targetEnvironment(macCatalyst)
-    /// As in other Mac apps, the edge itself can be dragged; only the pointer shows it.
+    /// The edge itself can be dragged, as in other Mac apps, with nothing drawn on it.
     private var grip: some View {
-        Color.clear.frame(width: 10).frame(maxHeight: .infinity).contentShape(Rectangle())
+        Color.clear.frame(width: Platform.size(16, mac: 10)).frame(maxHeight: .infinity).contentShape(Rectangle())
+            #if targetEnvironment(macCatalyst)
             .onHover { isOver in if isOver { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            #endif
             .onTapGesture(count: 2) { withAnimation(.snappy) { toggle() } }
     }
-    #else
-    private var grip: some View {
-        Capsule().fill(Color.soft.opacity(start == nil ? 0.35 : 0.8)).frame(width: 4, height: 36)
-            .frame(width: 20).frame(maxHeight: 120).contentShape(Rectangle())
-            .hoverEffect()
-            .onTapGesture { withAnimation(.snappy) { toggle() } }
-    }
-    #endif
 
     private func toggle() { width = width == SidebarSize.compact ? named : SidebarSize.compact }
 }
