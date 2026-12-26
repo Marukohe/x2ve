@@ -2,6 +2,8 @@ import SwiftUI
 import X2VEKit
 
 struct Sidebar: View {
+    /// Icons without names, to leave more room for reading.
+    var isCompact = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -28,27 +30,42 @@ struct Sidebar: View {
                         row(.node(node)) { NodeIcon(node: node) }
                     }
                     Button { app.showsNodes = true } label: {
-                        HStack(spacing: 6) {
-                            Text(tr("All nodes"))
-                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
+                        Group {
+                            if isCompact {
+                                Image(systemName: "ellipsis").font(.system(size: 17)).frame(height: 22)
+                            } else {
+                                HStack(spacing: 6) {
+                                    Text(tr("All nodes")).lineLimit(1)
+                                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
+                                }
+                            }
                         }
                         .font(.app(15)).foregroundStyle(Color.soft)
-                        .padding(.horizontal, 12).padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, isCompact ? 0 : 12).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(tr("All nodes"))
                 }
                 .padding(.horizontal, 10)
             }
             .scrollIndicators(.hidden)
 
-            HStack {
-                RoundButton(icon: "gearshape", label: tr("Settings")) { app.showsSettings = true }
-                Spacer()
-                accountButton
+            if isCompact {
+                VStack(spacing: 10) {
+                    accountButton
+                    RoundButton(icon: "gearshape", label: tr("Settings")) { app.showsSettings = true }
+                }
+                .padding(.vertical, 8)
+            } else {
+                HStack {
+                    RoundButton(icon: "gearshape", label: tr("Settings")) { app.showsSettings = true }
+                    Spacer()
+                    accountButton
+                }
+                .padding(.horizontal, 20).padding(.vertical, 8)
             }
-            .padding(.horizontal, 20).padding(.vertical, 8)
         }
     }
 
@@ -78,14 +95,18 @@ struct Sidebar: View {
         return Button { app.select(feed) } label: {
             HStack(spacing: 12) {
                 icon().frame(width: 26, height: 26)
-                Text(feed.title).font(.app(17)).foregroundStyle(Color.ink).lineLimit(1)
-                Spacer(minLength: 0)
+                if !isCompact {
+                    Text(feed.title).font(.app(17)).foregroundStyle(Color.ink).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(.horizontal, 12).frame(minHeight: 46)
+            .padding(.horizontal, isCompact ? 0 : 12).frame(maxWidth: .infinity, minHeight: 46)
             .background(isSelected ? Color.selected : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(isCompact ? feed.title : "")
+        .accessibilityLabel(feed.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

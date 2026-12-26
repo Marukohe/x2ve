@@ -81,15 +81,22 @@ struct SplitRoot: View {
     @Environment(AppModel.self) private var app
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var width: CGFloat = 0
+    @AppStorage(SidebarSize.key) private var sidebarWidth = SidebarSize.standard
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            Sidebar().background(Color.grouped).navigationSplitViewColumnWidth(264)
-                .navigationTitle("x2ve").navigationBarTitleDisplayMode(.inline)
+            Sidebar(isCompact: isCompact).background(Color.grouped)
+                .overlay(alignment: .trailing) { SidebarHandle(width: $sidebarWidth) }
+                .background(SidebarWidth(width: sidebarWidth))
+                // Beside a Mac's window buttons there is no room for it, and it would end up in the page's overflow menu.
+                .toolbar(removing: Platform.isMac && isCompact && columns == .all ? .sidebarToggle : nil)
+                .navigationTitle(isCompact ? "" : "x2ve").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { app.showsNodes = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Color.ink) }
-                            .accessibilityLabel(tr("Find a node"))
+                    if !isCompact {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { app.showsNodes = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Color.ink) }
+                                .accessibilityLabel(tr("Find a node"))
+                        }
                     }
                 }
         } content: {
@@ -133,8 +140,97 @@ struct SplitRoot: View {
         }
     }
 
+    private var isCompact: Bool { sidebarWidth == SidebarSize.compact }
+
     /// The first page is the root of its stack, so it has no way back to an empty column.
     private func above(_ first: Route) -> Binding<[Route]> {
         Binding { Array(app.path.dropFirst()) } set: { app.path = [first] + $0 }
     }
+}
+
+/// The sidebar is either a strip of icons or has names of any width in `named`.
+enum SidebarSize {
+    static let key = "sidebarWidth"
+    static let compact = 76.0
+    static let standard = 220.0
+    static let named = 170.0...320.0
+
+    static func nearest(_ width: Double) -> Double {
+        width < (compact + named.lowerBound) / 2 ? compact : min(max(width, named.lowerBound), named.upperBound)
+    }
+}
+
+/// Sets the width on the split view itself, because `navigationSplitViewColumnWidth` now and then ignores a change.
+private struct SidebarWidth: UIViewControllerRepresentable {
+    let width: Double
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.width = width
+        controller.apply(animated: true)
+    }
+
+    final class Controller: UIViewController {
+        var width = SidebarSize.standard
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply(animated: false)
+        }
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            apply(animated: false)
+        }
+
+        func apply(animated: Bool) {
+            guard let split = splitViewController else { return }
+            let old = split.preferredPrimaryColumnWidth
+            guard old != width || split.minimumPrimaryColumnWidth != width || split.maximumPrimaryColumnWidth != width else { return }
+            // The limits must never cross while they change.
+            split.minimumPrimaryColumnWidth = min(width, split.maximumPrimaryColumnWidth)
+            split.maximumPrimaryColumnWidth = width
+            split.minimumPrimaryColumnWidth = width
+            split.preferredPrimaryColumnWidth = width
+            // Steps while dragging are small; only the jump between icons and names needs an animation.
+            if animated, split.view.window != nil, abs(old - width) > 40 {
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) { split.view.layoutIfNeeded() }
+            }
+        }
+    }
+}
+
+/// The grip on the sidebar's edge: drag to resize, tap to switch between icons and names.
+private struct SidebarHandle: View {
+    @Binding var width: Double
+    @State private var start: Double?
+    @AppStorage("sidebarNamedWidth") private var named = SidebarSize.standard
+
+    var body: some View {
+        Capsule().fill(Color.soft.opacity(start == nil ? 0.35 : 0.8)).frame(width: 4, height: 36)
+            .frame(width: 20).frame(maxHeight: 120).contentShape(Rectangle())
+            .hoverEffect()
+            .onTapGesture { withAnimation(.snappy) { toggle() } }
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { drag in
+                    let from = start ?? width
+                    start = from
+                    let new = SidebarSize.nearest(from + drag.translation.width)
+                    // Only the jump between icons and names needs an animation; the rest follows the finger.
+                    if (new == SidebarSize.compact) != (width == SidebarSize.compact) { withAnimation(.snappy) { width = new } } else { width = new }
+                }
+                .onEnded { _ in
+                    start = nil
+                    if width != SidebarSize.compact { named = width }
+                })
+            .accessibilityElement()
+            .accessibilityLabel(tr("Resize sidebar"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggle() }
+    }
+
+    private func toggle() { width = width == SidebarSize.compact ? named : SidebarSize.compact }
 }

@@ -34,6 +34,13 @@ struct MacTour {
             app.path = [.topic(topics[3].id)]
             await wait(4)
         }
+        // Icons only, then back.
+        let defaults = UserDefaults.standard, before = defaults.double(forKey: SidebarSize.key)
+        defaults.set(SidebarSize.compact, forKey: SidebarSize.key)
+        await wait(2)
+        shot("8-icons")
+        defaults.set(before > 0 ? before : SidebarSize.standard, forKey: SidebarSize.key)
+        await wait(1)
         app.showsNodes = true
         await wait(4)
         shot("4-nodes")

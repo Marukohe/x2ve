@@ -33,6 +33,48 @@ final class WideTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS ' · '")).allElementsBoundByIndex.filter(\.isHittable)
     }
 
+    func testSidebarSize() {
+        launch()
+        let handle = app.buttons["调整侧栏大小"], row = app.buttons["技术"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS ' · '")).firstMatch.waitForExistence(timeout: 20))
+        func drag(_ distance: CGFloat) {
+            let from = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: distance, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+        drag(400)  // Whatever an earlier run left
+        XCTAssertGreaterThan(row.frame.width, 260)
+        shot("size-1-wide")
+        drag(-100)
+        let named = row.frame.width
+        XCTAssertTrue((150...240).contains(named), "\(named)")
+        shot("size-2-named")
+        handle.tap()
+        sleep(1)
+        XCTAssertLessThan(row.frame.width, 80)
+        XCTAssertTrue(row.isHittable)
+        shot("size-3-icons")
+        app.terminate()
+        launch()
+        XCTAssertTrue(handle.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS ' · '")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertLessThan(row.frame.width, 80)
+        handle.tap()
+        sleep(1)
+        XCTAssertEqual(row.frame.width, named, accuracy: 2)
+        drag(-300)
+        XCTAssertLessThan(row.frame.width, 80)
+        row.tap()
+        // The width once failed to follow now and then.
+        for round in 1...8 {
+            handle.tap()
+            sleep(1)
+            if round.isMultiple(of: 2) { XCTAssertLessThan(row.frame.width, 80, "\(round)") } else { XCTAssertEqual(row.frame.width, named, accuracy: 2, "\(round)") }
+        }
+        handle.tap()
+    }
+
     func testColumns() {
         launch()
         XCTAssertTrue(app.staticTexts["选择一个主题"].waitForExistence(timeout: 20))
