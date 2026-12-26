@@ -19,6 +19,8 @@ final class ReplyState {
     @ObservationIgnored private var isPausing = false
     /// Runs from choosing a reply to answer until the keyboard is there to stay.
     @ObservationIgnored private var opening: Task<Void, Never>?
+    /// Set until the reply being answered has been scrolled into view.
+    @ObservationIgnored private var needsScroll = false
     /// Made when first shown: SwiftUI creates and drops many states that never get on screen.
     @ObservationIgnored private(set) lazy var editor: ReplyEditor = {
         let editor = ReplyEditor()
@@ -48,6 +50,7 @@ final class ReplyState {
             Task { try? await Task.sleep(for: .milliseconds(delay)); editor.resignFirstResponder() }
         }
         #endif
+        needsScroll = true
         opening?.cancel()
         opening = Task {
             // The sheet this came from is still closing and may take the focus back, so make sure the keyboard stays.
@@ -59,8 +62,7 @@ final class ReplyState {
                 if editor.hasKeyboard {
                     steady += 1
                     missing = 0
-                    // Show the reply being answered right above the keyboard.
-                    if steady == 3 { scroll?(reply.id) }
+                    if steady == 3 { showParent() }  // In case the keyboard was already up
                     continue
                 }
                 steady = 0
@@ -78,6 +80,18 @@ final class ReplyState {
         focus()
     }
 
+    /// The bar already has its place above the keyboard by now, so the topic moves together with the two instead of after them.
+    fileprivate func keyboardShows() {
+        guard opening != nil else { return }
+        DispatchQueue.main.async { self.showParent() }
+    }
+
+    private func showParent() {
+        guard needsScroll, let parent else { return }
+        needsScroll = false
+        scroll?(parent.id)
+    }
+
     private var sheetIsGone: Bool { editor.window?.rootViewController?.presentedViewController == nil }
 
     private func bringUpKeyboard() {
@@ -88,6 +102,7 @@ final class ReplyState {
 
     /// The user or another screen ended it, so stop insisting on the keyboard.
     private func stopOpening() {
+        needsScroll = false
         opening?.cancel()
         opening = nil
     }
@@ -396,7 +411,7 @@ final class ReplyEditor: UITextView, UITextViewDelegate {
         center.addObserver(self, selector: #selector(keyboardShows), name: UIResponder.keyboardWillShowNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardHides), name: UIResponder.keyboardWillHideNotification, object: nil)
     }
-    @objc private func keyboardShows() { isKeyboardUp = true }
+    @objc private func keyboardShows() { isKeyboardUp = true; state?.keyboardShows() }
     @objc private func keyboardHides() { isKeyboardUp = false }
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

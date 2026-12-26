@@ -221,7 +221,10 @@ struct TopicView: View {
             page.onAppear {
                 reply.drafts = app.drafts
                 reply.loadDraft()
-                reply.scroll = { id in withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                reply.scroll = { id in
+                    // The keyboard's own curve. Moves only as far as needed, and not at all if the reply is in view anyway.
+                    withAnimation(.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)) { proxy.scrollTo(id) }
+                }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
             }
         }
