@@ -79,6 +79,18 @@ final class WideTests: XCTestCase {
         }
     }
 
+    /// Without enough room the system moves buttons into a menu of its own.
+    func testSidebarButtonsFit() {
+        for (scale, width, named) in [(1.0, 170, false), (1.0, 190, true), (1.22, 185, false), (1.22, 200, true), (1.22, 170, false)] {
+            app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-sidebarWidth", "<real>\(width)</real>", "-textScale", "<real>\(scale)</real>"]
+            app.launch()
+            XCTAssertTrue(app.buttons["技术"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.buttons["查找节点"].firstMatch.waitForExistence(timeout: 5), "\(scale) \(width)")
+            XCTAssertEqual(app.staticTexts["x2ve"].firstMatch.exists, named, "\(scale) \(width)")
+            shot("fit-\(Int(scale * 100))-\(width)")
+        }
+    }
+
     func testSidebarSize() {
         launch()
         let handle = app.buttons["调整侧栏大小"], row = app.buttons["技术"].firstMatch

@@ -39,6 +39,9 @@ struct MacTour {
         defaults.set(SidebarSize.compact, forKey: SidebarSize.key)
         await wait(2)
         shot("8-icons")
+        defaults.set(SidebarSize.named.lowerBound, forKey: SidebarSize.key)
+        await wait(2)
+        shot("8-least")
         defaults.set(before > 0 ? before : SidebarSize.standard, forKey: SidebarSize.key)
         await wait(1)
         app.showsNodes = true

@@ -174,7 +174,7 @@ struct SplitRoot: View {
                 .toolbar {
                     if !isCompact {
                         // The system would centre a title in the room the buttons leave.
-                        if !Platform.isMac { SidebarName() }
+                        if !Platform.isMac, SidebarName.fits(sidebarWidth) { SidebarName() }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { app.showsNodes = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Color.ink) }
                                 .accessibilityLabel(tr("Find a node"))
@@ -234,6 +234,13 @@ struct SplitRoot: View {
 
 /// The app's name, in line with the rows below it.
 private struct SidebarName: ToolbarContent {
+    /// Beside the two buttons. If something does not fit, the system hides it in a menu of its own, buttons included.
+    static func fits(_ width: Double) -> Bool {
+        let size = UIFontMetrics.default.scaledValue(for: 20) * Settings.shared.textScale * Platform.textScale
+        let name = "x2ve".size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: .semibold)]).width
+        return width >= name + 142
+    }
+
     var body: some ToolbarContent {
         if #available(iOS 26, *) {
             ToolbarItem(placement: .topBarLeading) { name }.sharedBackgroundVisibility(.hidden)
@@ -254,7 +261,8 @@ enum SidebarSize {
     static let namedKey = "sidebarNamedWidth"
     static let compact = 76.0
     static let standard = Platform.isMac ? 200.0 : 220.0
-    static let named = 170.0...320.0
+    /// Any less on a Mac, and the search button would disappear beside the window buttons.
+    static let named = (Platform.isMac ? 200.0 : 170.0)...320.0
 
     static func nearest(_ width: Double) -> Double {
         width < (compact + named.lowerBound) / 2 ? compact : min(max(width, named.lowerBound), named.upperBound)
