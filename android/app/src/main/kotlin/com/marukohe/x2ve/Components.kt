@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -131,36 +132,38 @@ class SheetControl(val close: (then: () -> Unit) -> Unit)
 
 /** A bottom sheet on phones, a small card in the middle of wide windows. */
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, isTall: Boolean = false, content: @Composable ColumnScope.(SheetControl) -> Unit) {
+fun Sheet(title: String, onClose: () -> Unit, isTall: Boolean = false, canClose: () -> Boolean = { true }, end: @Composable (SheetControl) -> Unit = {},
+          content: @Composable ColumnScope.(SheetControl) -> Unit) {
     if (app.isWide) {
         val control = remember(onClose) { SheetControl { then -> onClose(); then() } }
-        Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog({ if (canClose()) onClose() }, DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.width(if (isTall) 480.dp else 420.dp).then(if (isTall) Modifier.fillMaxHeight(0.8f) else Modifier.heightIn(max = 700.dp))
                 .clip(RoundedCornerShape(28.dp)).background(Palette.grouped)) {
-                SheetHeader(title) { control.close {} }
+                SheetHeader(title, { end(control) }) { if (canClose()) control.close {} }
                 content(control)
             }
         }
         return
     }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true) { it != SheetValue.Hidden || canClose() }
     val scope = rememberCoroutineScope()
     val control = remember(onClose) { SheetControl { then -> scope.launch { state.hide() }.invokeOnCompletion { onClose(); then() } } }
     ModalBottomSheet(onClose, sheetState = state, shape = sheetShape, containerColor = Palette.grouped, dragHandle = null, scrimColor = Color(0x59000000),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
         Column(if (isTall) Modifier.fillMaxHeight(0.88f) else Modifier.navigationBarsPadding()) {
-            SheetHeader(title) { control.close {} }
+            SheetHeader(title, { end(control) }) { if (canClose()) control.close {} }
             content(control)
         }
     }
 }
 
 @Composable
-private fun SheetHeader(title: String, close: () -> Unit) {
+private fun SheetHeader(title: String, end: @Composable () -> Unit, close: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
         Text(title, Modifier.padding(horizontal = 56.dp).semantics { heading() }, color = Palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = font(17, FontWeight.SemiBold))
         RoundButton("close", tr("Close"), Modifier.align(Alignment.CenterStart), onClick = close)
+        Box(Modifier.align(Alignment.CenterEnd)) { end() }
     }
 }
 

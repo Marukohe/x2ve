@@ -109,6 +109,18 @@ extension PageParser {
         guard let form = try doc.select("form[action^=/t/\(topic)]").array().first(where: {
             try !$0.select("textarea[name=content]").isEmpty()
         }) else { return nil }
+        return try fields(of: form)
+    }
+
+    /// The form for a new topic, likewise.
+    static func topicForm(_ html: String) throws -> [String: String]? {
+        try SwiftSoup.parse(html).select("form").array().first { try !$0.select("[name=title]").isEmpty() }.map(fields)
+    }
+
+    /// The topic's number in a path such as /t/123.
+    static func topicID(_ path: String) -> Int? { path.wholeMatch(of: #/\/t\/(\d+)/#).flatMap { Int($0.1) } }
+
+    private static func fields(of form: Element) throws -> [String: String] {
         var fields: [String: String] = [:]
         for input in try form.select("input[name]").array() where !["submit", "button", "file"].contains(try input.attr("type").lowercased()) {
             let isChoice = ["checkbox", "radio"].contains(try input.attr("type").lowercased())

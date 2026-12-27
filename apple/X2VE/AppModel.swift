@@ -67,6 +67,7 @@ final class AppModel {
     var showsSettings = false
     var showsSignIn = false
     var showsAccount = false
+    var composing: ComposeRequest?
     /// Names of the pinned nodes that are favorites on the site, as of the last visit.
     private(set) var siteNodes: Set<String> { didSet { save(siteNodes, "siteNodes") } }
     /// Why the site did not take the last change to the favorite nodes.
@@ -100,6 +101,15 @@ final class AppModel {
     func show(_ route: Route) {
         drawerOpen = false
         if Layout.shared.isWide, route.isList { list = route; selections += 1 } else { path = [route] }
+    }
+
+    /// Starts a new topic, in the node on screen if there is one.
+    func compose() {
+        guard AccountModel.shared.account != nil else { showsSignIn = true; return }
+        var node: NodeRef?
+        if case .node(let shown) = path.last ?? list { node = shown } else if case .node(let shown) = list { node = shown }
+        else if list == nil, case .node(let shown) = feed { node = shown }
+        composing = ComposeRequest(node: node)
     }
 
     var listTitle: String {

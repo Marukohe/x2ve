@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marukohe.x2ve.core.Feed
 import com.marukohe.x2ve.core.NodeInfo
+import com.marukohe.x2ve.core.NodeRef
 import com.marukohe.x2ve.core.V2EXError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,8 +57,9 @@ import java.text.NumberFormat
 /** Kept between visits, so the list is there from the first frame. */
 private var knownNodes: List<NodeInfo> = emptyList()
 
+/** With [choose], a node is wanted for something other than showing its topics. */
 @Composable
-fun NodesSheet(close: () -> Unit) {
+fun NodesSheet(close: () -> Unit, choose: ((NodeRef) -> Unit)? = null) {
     var nodes by remember { mutableStateOf(knownNodes) }
     var results by remember { mutableStateOf(knownNodes) }
     var error by remember { mutableStateOf<V2EXError?>(null) }
@@ -75,7 +77,7 @@ fun NodesSheet(close: () -> Unit) {
             nodes.filter { node -> (listOf(node.title, node.name) + node.aliases.orEmpty()).any { it.contains(word, ignoreCase = true) } }
         }
     }
-    Sheet(tr("All nodes"), close, isTall = true) { sheet ->
+    Sheet(if (choose == null) tr("All nodes") else tr("Choose a node"), close, isTall = true) { sheet ->
         val label = tr("Search nodes")
         Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp).clip(CircleShape).background(Palette.card).heightIn(min = 46.dp).padding(horizontal = 14.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -94,7 +96,8 @@ fun NodesSheet(close: () -> Unit) {
                     val round = 18.dp
                     val shape = RoundedCornerShape(if (index == 0) round else 0.dp, if (index == 0) round else 0.dp,
                         if (index == results.lastIndex) round else 0.dp, if (index == results.lastIndex) round else 0.dp)
-                    NodeRow(node, Modifier.background(Palette.card, shape), { sheet.close { app.select(Feed.Node(node.ref)) } }) { view.tick(); app.togglePin(node.ref) }
+                    NodeRow(node, Modifier.background(Palette.card, shape), { sheet.close { if (choose != null) choose(node.ref) else app.select(Feed.Node(node.ref)) } },
+                        if (choose == null) ({ view.tick(); app.togglePin(node.ref) }) else null)
                 }
             }
         }
@@ -102,15 +105,15 @@ fun NodesSheet(close: () -> Unit) {
 }
 
 @Composable
-private fun NodeRow(node: NodeInfo, modifier: Modifier, choose: () -> Unit, pin: () -> Unit) {
+private fun NodeRow(node: NodeInfo, modifier: Modifier, choose: () -> Unit, pin: (() -> Unit)?) {
     val isPinned = app.isPinned(node.ref)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = choose).heightIn(min = 50.dp).padding(start = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = choose).heightIn(min = 50.dp).padding(start = 16.dp, end = if (pin == null) 16.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             NodeIcon(node.ref)
             Text(node.title, Modifier.weight(1f), color = Palette.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(16))
             Text(NumberFormat.getIntegerInstance().format(node.topics), color = Palette.soft, style = font(13))
         }
-        BarButton("star", if (isPinned) tr("Remove %s from sidebar", node.title) else tr("Pin %s to sidebar", node.title), color = if (isPinned) Palette.accent else Palette.soft,
+        if (pin != null) BarButton("star", if (isPinned) tr("Remove %s from sidebar", node.title) else tr("Pin %s to sidebar", node.title), color = if (isPinned) Palette.accent else Palette.soft,
             isFilled = isPinned, onClick = pin)
     }
 }

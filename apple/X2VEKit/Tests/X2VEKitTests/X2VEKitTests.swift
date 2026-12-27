@@ -136,6 +136,19 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(PageParser.problem(page), "Slow down")
     }
 
+    func testNewTopicForm() throws {
+        let page = """
+        <form action="/search"><input name="q"></form>
+        <form method="post" action="/write"><textarea name="title"></textarea><textarea name="content"></textarea>
+        <input type="radio" name="syntax" value="default"><input type="radio" name="syntax" value="markdown" checked>
+        <input type="hidden" name="once" value="5"></form>
+        """
+        XCTAssertEqual(try PageParser.topicForm(page), ["once": "5", "syntax": "markdown"])
+        XCTAssertNil(try PageParser.topicForm("<form><input name=\"q\"></form>"))
+        XCTAssertEqual(PageParser.topicID("/t/123"), 123)
+        XCTAssertNil(PageParser.topicID("/write"))
+    }
+
     func testDailyReward() throws {
         func page(_ button: String) -> String {
             """

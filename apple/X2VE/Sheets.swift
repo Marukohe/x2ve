@@ -2,6 +2,8 @@ import SwiftUI
 import X2VEKit
 
 struct NodesSheet: View {
+    /// Set when a node is wanted for something other than showing its topics.
+    var choose: ((NodeRef) -> Void)?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     /// Kept between visits, so the list is there from the first frame.
@@ -23,7 +25,7 @@ struct NodesSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: tr("All nodes"))
+            SheetHeader(title: choose == nil ? tr("All nodes") : tr("Choose a node"))
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.soft)
                 TextField(tr("Search nodes"), text: $query).font(.app(16))
@@ -45,7 +47,7 @@ struct NodesSheet: View {
                     StatusView(title: tr("No matching node"))
                 } else {
                     LazyVStack(spacing: 0) {
-                        ForEach(results) { node in NodeRow(node: node) }
+                        ForEach(results) { node in NodeRow(node: node, choose: choose) }
                     }
                     .cardSurface().padding(.horizontal, 18).padding(.bottom, 30)
                 }
@@ -78,28 +80,33 @@ struct NodesSheet: View {
 
 private struct NodeRow: View {
     let node: NodeInfo
+    let choose: ((NodeRef) -> Void)?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { dismiss(); app.select(.node(node.ref)) } label: {
+            Button { dismiss(); if let choose { choose(node.ref) } else { app.select(.node(node.ref)) } } label: {
                 HStack(spacing: 12) {
                     NodeIcon(node: node.ref)
                     Text(node.title).font(.app(16)).foregroundStyle(Color.ink).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(node.topics.formatted()).font(.app(13)).monospacedDigit().foregroundStyle(Color.soft)
                 }
-                .padding(.leading, 16).frame(minHeight: Platform.size(50, mac: 36)).contentShape(Rectangle())
+                .padding(.leading, 16).padding(.trailing, choose == nil ? 0 : 16).frame(minHeight: Platform.size(50, mac: 36)).contentShape(Rectangle())
             }
-            Button { app.togglePin(node.ref) } label: {
-                Image(systemName: app.isPinned(node.ref) ? "star.fill" : "star")
-                    .font(.system(size: 15)).foregroundStyle(app.isPinned(node.ref) ? Color.brand : Color.soft)
-                    .frame(width: 48, height: Platform.size(50, mac: 36)).contentShape(Rectangle())
-            }
-            .accessibilityLabel(app.isPinned(node.ref) ? tr("Remove \(node.title) from sidebar") : tr("Pin \(node.title) to sidebar"))
+            if choose == nil { star }
         }
         .buttonStyle(.plain)
+    }
+
+    private var star: some View {
+        Button { app.togglePin(node.ref) } label: {
+            Image(systemName: app.isPinned(node.ref) ? "star.fill" : "star")
+                .font(.system(size: 15)).foregroundStyle(app.isPinned(node.ref) ? Color.brand : Color.soft)
+                .frame(width: 48, height: Platform.size(50, mac: 36)).contentShape(Rectangle())
+        }
+        .accessibilityLabel(app.isPinned(node.ref) ? tr("Remove \(node.title) from sidebar") : tr("Pin \(node.title) to sidebar"))
     }
 }
 

@@ -140,6 +140,19 @@ class CoreTest {
         assertEquals(false, PageParser.status(html("topic-code"), 0)?.signedIn)
     }
 
+    @Test fun newTopicForm() {
+        val page = """
+            <form action="/search"><input name="q"></form>
+            <form method="post" action="/write"><textarea name="title"></textarea><textarea name="content"></textarea>
+            <input type="radio" name="syntax" value="default"><input type="radio" name="syntax" value="markdown" checked>
+            <input type="hidden" name="once" value="5"></form>
+        """
+        assertEquals(mapOf("once" to "5", "syntax" to "markdown"), PageParser.topicForm(page))
+        assertNull(PageParser.topicForm("<form><input name='q'></form>"))
+        assertEquals(123, PageParser.topicID("/t/123"))
+        assertNull(PageParser.topicID("/write"))
+    }
+
     private fun edit(text: String, change: (String, Int, Int) -> TextEdit): String {
         val start = text.indexOf('[')
         val plain = text.replace("[", "").replace("|", "")

@@ -215,6 +215,38 @@ class AccountTest {
         }
     }
 
+    @Test fun newTopic() {
+        launch()
+        see("Mock topic")
+        tap("新主题")  // Signed out, so this asks to sign in first
+        signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+        tap("新主题")
+        waitForKeyboard()
+        field("标题").performTextInput("too soon")
+        field("正文（可不填）").performTextInput("**bold** & 50% + b")
+        shot("compose")
+        tap("选择节点")
+        field("搜索节点").performTextInput("python")
+        gone("节点 5")
+        shot("compose-node")
+        tap("节点 0"); gone("搜索节点")
+        tap("预览"); see("bold & 50% + b"); shot("compose-preview"); tap("继续编辑")
+        tap("发布"); see("You posted a moment ago"); shot("compose-refused")
+        // Closing keeps the draft.
+        tap("关闭"); gone("标题")
+        tap("新主题"); see("标题")
+        assertEquals("**bold** & 50% + b", text(field("正文（可不填）")))
+        field("标题").performTextReplacement("Hello")
+        tap("发布"); gone("发布"); see("**bold** & 50% + b")
+        assertEquals(listOf(Route.Topic(50)), app.path.toList())
+        shot("compose-posted")
+        assertEquals(TopicDraft(), app.topicDraft)
+        val sent = get("/log").trim().lines().filter { "/write" in it }
+        assertEquals(2, sent.size)
+        assertTrue(sent[1], "\"ok\": true, \"title\": \"Hello\", \"content\": \"**bold** & 50% + b\", \"node\": \"python\", \"syntax\": \"markdown\"" in sent[1])
+    }
+
     @Test fun memberPageAndBlocking() {
         launch(Route.Topic(7))
         see("First reply")

@@ -142,6 +142,9 @@ class AccountModel(private val storage: Storage) {
 }
 
 /** Where the user is, and what they have read and pinned. */
+@Serializable
+data class TopicDraft(val title: String = "", val content: String = "", val node: NodeRef? = null)
+
 class AppModel(private val storage: Storage) {
     var feed: Feed by mutableStateOf(storage.load<Feed>("feed") ?: Feed.Tab(HomeTab.Hot))
         private set
@@ -167,6 +170,10 @@ class AppModel(private val storage: Storage) {
     var showsSettings by mutableStateOf(false)
     var showsSignIn by mutableStateOf(false)
     var showsAccount by mutableStateOf(false)
+    var composes by mutableStateOf(false)
+    /** The unfinished new topic, kept on the device until it is posted. */
+    var topicDraft: TopicDraft = storage.load<TopicDraft>("topicDraft") ?: TopicDraft()
+        set(value) { field = value; storage.save("topicDraft", value) }
     /** Unsent replies, kept until the app quits. */
     val drafts = mutableMapOf<String, String>()
     private val read = (storage.load<List<Int>>("read") ?: emptyList()).toMutableList()  // In the order they were read
@@ -178,6 +185,13 @@ class AppModel(private val storage: Storage) {
         this.feed = feed
         storage.save("feed", feed)
         drawerOpen = false
+    }
+
+    /** Starts a new topic, in [node] if the user is looking at one. */
+    fun compose(node: NodeRef?) {
+        if (account.current == null) { showsSignIn = true; return }
+        if (node != null) topicDraft = topicDraft.copy(node = node)
+        composes = true
     }
 
     /** From the list column a page replaces the open one; anywhere else it goes on top. */

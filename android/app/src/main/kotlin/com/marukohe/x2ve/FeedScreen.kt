@@ -158,6 +158,7 @@ fun FeedScreen(feed: Feed, isList: Boolean, start: @Composable () -> Unit = {}) 
                     app.togglePin(feed.node)
                 }
             }
+            if (!isFavorites) BarButton("edit_square", tr("New topic")) { app.compose((feed as? Feed.Node)?.node) }
         }
         Page({ if (isFavorites) app.syncNodes(force = true); store.refresh() }) {
             if (isFavorites) item("tabs") {

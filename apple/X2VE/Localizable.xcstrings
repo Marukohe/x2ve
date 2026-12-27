@@ -669,6 +669,29 @@
         }
       }
     },
+    "Choose a node": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a node"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择节点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇節點"
+          }
+        }
+      }
+    },
     "City": {
       "extractionState": "manual",
       "localizations": {
@@ -849,6 +872,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已領取"
+          }
+        }
+      }
+    },
+    "Content (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content (optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正文（可不填）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內文（可不填）"
           }
         }
       }
@@ -1612,6 +1658,29 @@
         }
       }
     },
+    "New topic": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New topic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新主题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新主題"
+          }
+        }
+      }
+    },
     "No matching node": {
       "extractionState": "manual",
       "localizations": {
@@ -2045,6 +2114,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "好玩"
+          }
+        }
+      }
+    },
+    "Post": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布"
           }
         }
       }
@@ -2889,6 +2981,29 @@
         }
       }
     },
+    "The content is too long: %lld of 20000 characters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content is too long: %lld of 20000 characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正文太长：%lld / 20000 个字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內文太長：%lld / 20000 個字元"
+          }
+        }
+      }
+    },
     "The page layout changed and cannot be read for now": {
       "extractionState": "manual",
       "localizations": {
@@ -2908,6 +3023,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "頁面結構變了，暫時無法讀取"
+          }
+        }
+      }
+    },
+    "The title is too long: %lld of 120 characters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The title is too long: %lld of 120 characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题太长：%lld / 120 个字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題太長：%lld / 120 個字元"
           }
         }
       }
@@ -2977,6 +3115,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "對方隱藏了主題列表"
+          }
+        }
+      }
+    },
+    "Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題"
           }
         }
       }

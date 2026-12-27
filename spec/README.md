@@ -65,10 +65,15 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 | Favorite node | GET the address found on the node page: `/favorite` or `/unfavorite` + `/node/{number}?once=` |
 | Daily reward | GET `/mission/daily/redeem?once=` as found on `/mission/daily`; without it, today's was already collected |
 | Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor` |
+| New topic | POST `/write` with every field of the form on `/write?node={name}`, plus `title`, `content`, `node_name`, `syntax=markdown` and `once`; ends on `/t/{id}` |
 
 - Ask for JSON when posting a reply (`Accept: application/json`, `X-Requested-With: XMLHttpRequest`), as the site's own page does. The answer is `{success, message}`.
 - V2EX renders every reply as Markdown. Offer buttons for the common marks, continue lists on Enter, and turn smart quotes and dashes off. After `@name`, put a blank line before text that starts with a list, quote, heading or code block.
 - Preview with POST `/preview/markdown` and `text`, `reply=1`, `topic_content=1`: the same renderer, answering with HTML. A single `span.gray` is a refusal, not a preview.
+- A new topic is posted once the request ends on `/t/{id}`, even if that page does not load. Otherwise show the page's `.problem`; without one, say that it may have gone through.
+- A title is required and has up to 120 characters, the content is optional and has up to 20000, both counted in UTF-16 units.
+- Preview a topic with POST `/preview/markdown` and `md`, `topic_content=1`.
+- The button for a new topic is at the top of every topic list except the favorites. On a node's page the node is already chosen. The draft (title, content, node) stays on the device until the topic is posted. Afterwards, open the new topic.
 - While reading, only a round button at the bottom right offers to reply; thanking and favorites are in the menu at the top. The field opens on the topic screen, on top of the keyboard. Opening it must not redraw the topic.
 - Choosing to answer a reply always ends with the keyboard up. The closing sheet can take the focus back, so check once it is gone and focus again.
 - Hide the keyboard before another screen covers the topic. On return, keep the draft and the reply being answered, but leave the keyboard down.

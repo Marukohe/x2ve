@@ -188,8 +188,9 @@ extension View {
     }
 }
 
-struct SheetHeader: View {
+struct SheetHeader<Trailing: View>: View {
     let title: String
+    @ViewBuilder let trailing: Trailing
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPopover) private var isPopover
 
@@ -202,10 +203,15 @@ struct SheetHeader: View {
             HStack {
                 RoundButton(icon: "xmark", label: tr("Close")) { dismiss() }
                 Spacer()
+                trailing
             }
         }
         .padding(.horizontal, Platform.size(18, mac: 12)).padding(.top, Platform.size(18, mac: 12)).padding(.bottom, Platform.size(10, mac: 8))
     }
+}
+
+extension SheetHeader where Trailing == EmptyView {
+    init(title: String) { self.init(title: title) { EmptyView() } }
 }
 
 struct MenuGlyph: View {

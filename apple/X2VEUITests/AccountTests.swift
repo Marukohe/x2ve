@@ -56,6 +56,9 @@ final class AccountTests: XCTestCase {
             // Secure fields clear themselves when edited again; the name stays after a failed attempt.
             if field.value as? String != text { field.typeText(text) }
         }
+        // It stays off until the captcha has loaded.
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["submit-signin"])
+        waitForExpectations(timeout: 20)
         app.buttons["submit-signin"].tap()
     }
 
@@ -432,6 +435,52 @@ final class AccountTests: XCTestCase {
         launch("member/ann")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ann-hub")).firstMatch.tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    func testNewTopic() async throws {
+        launch()
+        tap("新主题")  // Signed out, so this asks to sign in first
+        signIn()
+        waitForSheetToClose()
+        tap("新主题")
+        let post = app.buttons["post-topic"], title = app.descendants(matching: .any)["topic-title"].firstMatch, text = app.textViews["topic-text"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        title.typeText("too soon\n")  // Return goes on to the content
+        text.typeText("**bold** & 50% + b")
+        XCTAssertFalse(post.isEnabled)  // No node yet
+        shot("compose")
+        app.buttons["topic-node"].tap()
+        let search = app.textFields["搜索节点"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("python")
+        shot("compose-node")
+        app.staticTexts["节点 0"].firstMatch.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+        tap("预览")
+        XCTAssertTrue(app.scrollViews["topic-preview"].waitForExistence(timeout: 10))
+        shot("compose-preview")
+        tap("继续编辑")
+        post.tap()
+        see("You posted a moment ago")
+        shot("compose-refused")
+        // Closing keeps the draft.
+        tap("关闭")
+        XCTAssertTrue(post.waitForNonExistence(timeout: 10))
+        tap("新主题")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        XCTAssertEqual(text.value as? String, "**bold** & 50% + b")
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()  // Puts the cursor at the end
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + "Hello")
+        post.tap()
+        XCTAssertTrue(post.waitForNonExistence(timeout: 10))
+        see("**bold** & 50% + b")
+        shot("compose-posted")
+        let sent = try await get("/log").split(separator: "\n").filter { $0.contains("/write") }
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(sent[1].contains(#""ok": true"#) && sent[1].contains(#""content": "**bold** & 50% + b", "node": "python", "syntax": "markdown""#), String(sent[1]))
+        XCTAssertTrue(sent[1].contains(#""title": "Hello""#), String(sent[1]))
     }
 
     func testDailyRewardAndFavoriteNodes() async throws {

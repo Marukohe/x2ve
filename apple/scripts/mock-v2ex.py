@@ -11,7 +11,7 @@ LOG = sys.argv[1]
 S = {}
 
 def reset():
-    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[],
+    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None,
              replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
     open(LOG, "w").close()
 
@@ -28,6 +28,16 @@ def item(id, title, author):
             f'<a class="node" href="/go/test">Test</a> <strong><a href="/member/{author}">{author}</a></strong></span></div>')
 
 LIST = '<div id="Tabs"></div>' + item(7, "Mock topic", "ann") + item(8, "Members only", "ann") + item(9, "Spam topic", "spammer")
+
+def compose(problem=""):
+    return (f'<div class="problem"><ul><li>{problem}</li></ul></div>' if problem else '') + (
+        f'<form method="post" action="/write" id="compose"><textarea name="title" id="topic_title"></textarea><textarea name="content"></textarea>'
+        f'<select name="node_name"><option value="">-</option></select><input type="hidden" name="once" value="{S["once"]}"></form>')
+
+def posted():
+    title, content, node = S["posted"]
+    return (f'<div class="box"><div class="header"><a href="/go/{node}">{node.title()}</a><h1>{title}</h1>'
+            f'<small class="gray"><a href="/member/me">me</a></small></div><div class="topic_content"><p>{content}</p></div></div>')
 
 def topic(id, signed_in, problem=""):
     o = S["once"]
@@ -169,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/my/nodes": return self.send(page(me, my_nodes()))
         if path == "/mission/daily": return self.send(page(me, daily()))
         if path == "/t/8": return self.send(page(me, topic(8, me)))
+        if path == "/write": return self.send(page(me, compose()))
+        if path == "/t/50" and S["posted"]: return self.send(page(me, posted()))
         if path == "/poll_once": return self.send(str(S["once"]))
         if path == "/my/topics": return self.send(page(me, '<div id="Tabs"></div>' + (item(7, "Mock topic", "ann") if S["favorite"] else '')))
         if path == "/notifications":
@@ -205,12 +217,18 @@ class Handler(BaseHTTPRequestHandler):
             elif ok: S["thanked_replies"].append(int(path.split("/")[-1]))
             return self.send(json.dumps({"success": ok, "once": S["once"], "message": "" if ok else "Bad token"}), kind="application/json")
         if path == "/preview/markdown":
-            text = form["text"][0]
+            text = (form.get("text") or form["md"])[0]
             if "too long" in text: return self.send('<span class="gray">This is too long</span>')
             bold = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
             items = "".join(f"<li>{line[2:]}</li>" for line in bold.splitlines() if line.startswith("- "))
             quote = "".join(f"<blockquote><p>{l[2:]}</p></blockquote>" for l in bold.splitlines() if l.startswith("> "))
             return self.send(quote + "<p>" + "<br>".join(l for l in bold.splitlines() if not l.startswith(("- ", "> "))) + "</p>" + (f"<ul>{items}</ul>" if items else ""))
+        if path == "/write":
+            ok = self.used(form); title, content, node = (form.get(k, [""])[0] for k in ("title", "content", "node_name"))
+            self.log(path=path, ok=ok, title=title, content=content, node=node, syntax=form["syntax"][0])
+            if not ok or not title or not node or "too soon" in title: return self.send(page(True, compose("You posted a moment ago")))
+            S["posted"] = (title, content, node)
+            return self.redirect("/t/50")
         if path == "/t/7":
             ok = self.used(form)
             wants_json = "json" in (self.headers.get("Accept") or "")

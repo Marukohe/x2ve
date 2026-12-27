@@ -136,9 +136,9 @@ final class Perf {
     }
 
     /// Invisible while reading, so `find` would skip it.
-    private var replyEditor: ReplyEditor? {
-        func search(_ view: UIView) -> ReplyEditor? {
-            if let editor = view as? ReplyEditor { return editor }
+    private var replyEditor: MarkdownEditor? {
+        func search(_ view: UIView) -> MarkdownEditor? {
+            if let editor = view as? MarkdownEditor { return editor }
             for child in view.subviews.reversed() { if let editor = search(child) { return editor } }
             return nil
         }

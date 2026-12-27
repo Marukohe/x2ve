@@ -79,9 +79,10 @@ fun Root() {
         Box(Modifier.fillMaxSize().background(Palette.canvas)) {
             if (isWide) Columns(hasRoom = configuration.screenWidthDp >= 1000) else Phone()
         }
-        if (app.showsNodes) NodesSheet { app.showsNodes = false }
+        if (app.showsNodes) NodesSheet({ app.showsNodes = false })
         if (app.showsSettings) SettingsSheet { app.showsSettings = false }
         if (app.showsAccount) AccountSheet { app.showsAccount = false }
+        if (app.composes) ComposeSheet { app.composes = false }
         if (app.showsSignIn) SignInSheet { app.showsSignIn = false }
         image?.let { ImageViewer(it) { image = null } }
         app.nodeProblem?.let { Problem(it) { app.nodeProblem = null } }

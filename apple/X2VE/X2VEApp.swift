@@ -30,6 +30,7 @@ struct X2VEApp: App {
             Button(tr("Settings")) { app.showsSettings = true }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
+            Button(tr("New topic")) { app.compose() }.keyboardShortcut("n")
             Button(tr("Find a node")) { app.showsNodes = true }.keyboardShortcut("f")
             Button(tr("Refresh")) { app.refreshes += 1 }.keyboardShortcut("r")
         }
@@ -74,6 +75,7 @@ struct RootView: View {
         .alert(tr("That did not work"), isPresented: Binding { app.nodeProblem != nil && !app.showsNodes } set: { if !$0 { app.nodeProblem = nil } }) {
             Button(tr("OK")) {}
         } message: { Text(app.nodeProblem ?? "") }
+        .sheet(item: $app.composing) { ComposeSheet(request: $0).environment(app).sheetStyle().macSheet(height: 560) }
         .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
         .narrowSheet(isPresented: $app.showsAccount) {
             AccountSheet { app.show($0) }.sheetStyle().sheetHeight(480)

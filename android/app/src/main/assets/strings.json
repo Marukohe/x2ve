@@ -117,6 +117,10 @@
     "zh-Hans": "连不上 V2EX，请检查网络",
     "zh-Hant": "連不上 V2EX，請檢查網路"
   },
+  "Choose a node": {
+    "zh-Hans": "选择节点",
+    "zh-Hant": "選擇節點"
+  },
   "Choose a topic": {
     "zh-Hans": "选择一个主题",
     "zh-Hant": "選擇一個主題"
@@ -152,6 +156,10 @@
   "Collected": {
     "zh-Hans": "已领取",
     "zh-Hant": "已領取"
+  },
+  "Content (optional)": {
+    "zh-Hans": "正文（可不填）",
+    "zh-Hant": "內文（可不填）"
   },
   "Conversation": {
     "zh-Hans": "对话",
@@ -285,6 +293,10 @@
     "zh-Hans": "换一张验证码",
     "zh-Hant": "換一張驗證碼"
   },
+  "New topic": {
+    "zh-Hans": "新主题",
+    "zh-Hant": "新主題"
+  },
   "No matching node": {
     "zh-Hans": "没有找到这个节点",
     "zh-Hant": "沒有找到這個節點"
@@ -360,6 +372,10 @@
   "Play": {
     "zh-Hans": "好玩",
     "zh-Hant": "好玩"
+  },
+  "Post": {
+    "zh-Hans": "发布",
+    "zh-Hant": "發布"
   },
   "Preview": {
     "zh-Hans": "预览",
@@ -506,9 +522,17 @@
     "zh-Hans": "连接中断，这次操作可能已经成功。先刷新确认，再决定要不要重试",
     "zh-Hant": "連線中斷，這次操作可能已經成功。先重新整理確認，再決定要不要重試"
   },
+  "The content is too long: %s of 20000 characters": {
+    "zh-Hans": "正文太长：%s / 20000 个字符",
+    "zh-Hant": "內文太長：%s / 20000 個字元"
+  },
   "The page layout changed and cannot be read for now": {
     "zh-Hans": "页面结构变了，暂时无法读取",
     "zh-Hant": "頁面結構變了，暫時無法讀取"
+  },
+  "The title is too long: %s of 120 characters": {
+    "zh-Hans": "标题太长：%s / 120 个字符",
+    "zh-Hant": "標題太長：%s / 120 個字元"
   },
   "This does not exist or you do not have access": {
     "zh-Hans": "内容不存在，或者没有权限查看",
@@ -521,6 +545,10 @@
   "This user keeps their topics hidden": {
     "zh-Hans": "对方隐藏了主题列表",
     "zh-Hant": "對方隱藏了主題列表"
+  },
+  "Title": {
+    "zh-Hans": "标题",
+    "zh-Hant": "標題"
   },
   "Too many requests. Try again later": {
     "zh-Hans": "请求太频繁，过一会儿再试",

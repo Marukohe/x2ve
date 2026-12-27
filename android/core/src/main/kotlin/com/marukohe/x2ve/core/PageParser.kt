@@ -199,6 +199,17 @@ object PageParser {
     /** The reply form with the values the site filled in; null if replying is not possible. */
     internal fun replyForm(html: String, topic: Int): Map<String, String>? {
         val form = Jsoup.parse(html).select("form[action^=/t/$topic]").firstOrNull { it.selectFirst("textarea[name=content]") != null } ?: return null
+        return fields(form)
+    }
+
+    /** The form for a new topic, likewise. */
+    internal fun topicForm(html: String): Map<String, String>? =
+        Jsoup.parse(html).select("form").firstOrNull { it.selectFirst("[name=title]") != null }?.let(::fields)
+
+    /** The topic's number in a path such as /t/123. */
+    internal fun topicID(path: String): Int? = Regex("/t/(\\d+)").matchEntire(path)?.groupValues?.get(1)?.toIntOrNull()
+
+    private fun fields(form: Element): Map<String, String> {
         val fields = mutableMapOf<String, String>()
         for (input in form.select("input[name]")) {
             val type = input.attr("type").lowercase()

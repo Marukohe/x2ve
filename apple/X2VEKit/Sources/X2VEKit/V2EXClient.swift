@@ -218,9 +218,34 @@ public struct V2EXClient: Sendable {
         return mention + (MarkdownEditing.startsWithBlock(text) ? "\n\n" : " ") + text
     }
 
+    /// Limits of the site's own page, which counts UTF-16 units.
+    public static let titleLimit = 120, contentLimit = 20_000
+
+    /// Posts a new topic and returns its number.
+    public func createTopic(title: String, content: String, node: NodeRef) async throws -> Int {
+        let page = try await signedInPage("/write?node=\(Self.escape(node.name))")
+        let known = try PageParser.topicForm(page)
+        // Without a form the page says why this user cannot post.
+        if known == nil, let problem = PageParser.problem(page) { throw V2EXError.rejected(problem) }
+        var form = known ?? [:]
+        form["title"] = title
+        form["content"] = content
+        form["node_name"] = node.name
+        form["syntax"] = "markdown"
+        form["once"] = try await once()
+        let (data, landed) = try await fetch("/write", form: form)
+        if let id = PageParser.topicID(landed) { return id }
+        throw PageParser.problem(String(decoding: data, as: UTF8.self)).map(V2EXError.rejected) ?? V2EXError.uncertain
+    }
+
+    public func previewTopic(_ text: String) async throws -> [Block] { try await preview(["md": text, "topic_content": "1"]) }
+
     /// The reply as the site would show it, from the same renderer its own preview uses.
     public func previewReply(_ text: String, to parent: Reply? = nil) async throws -> [Block] {
-        let form = ["text": Self.content(text, to: parent, linked: true), "reply": "1", "topic_content": "1"]
+        try await preview(["text": Self.content(text, to: parent, linked: true), "reply": "1", "topic_content": "1"])
+    }
+
+    private func preview(_ form: [String: String]) async throws -> [Block] {
         do {
             return try PageParser.preview(String(decoding: try await load("/preview/markdown", form: form, accept: "text/html"), as: UTF8.self))
         } catch V2EXError.uncertain { throw V2EXError.offline }  // Nothing was posted
@@ -238,6 +263,11 @@ public struct V2EXClient: Sendable {
 
     /// Sends a POST when there is a form. `accept` marks a request the site's own scripts would make.
     private func load(_ path: String, form: [String: String]? = nil, accept: String? = nil) async throws -> Data {
+        try await fetch(path, form: form, accept: accept).data
+    }
+
+    /// Also returns the path the request ended up on.
+    private func fetch(_ path: String, form: [String: String]? = nil, accept: String? = nil) async throws -> (data: Data, landed: String) {
         let origin = Self.origin
         var request = URLRequest(url: URL(string: origin + path)!)
         if let form {
@@ -261,6 +291,9 @@ public struct V2EXClient: Sendable {
             let neverSent: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed]
             throw form == nil || neverSent.contains(error.code) ? V2EXError.offline : .uncertain
         }
+        let landed = response.url?.path() ?? ""
+        // The new topic exists from here on, even if its page does not load.
+        if form != nil, path == "/write", PageParser.topicID(landed) != nil { return (data, landed) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { throw V2EXError.challenged }
         switch status {
@@ -272,12 +305,11 @@ public struct V2EXClient: Sendable {
         if let page = PageStatus(html: String(decoding: data, as: UTF8.self), requested: started) {
             NotificationCenter.default.post(name: PageStatus.notification, object: page)
         }
-        let landed = response.url?.path() ?? ""
         if landed.hasPrefix("/signin") || landed.hasPrefix("/2fa") { throw V2EXError.loginRequired }
         // Content that does not exist redirects home. Actions may end up there too.
         let isContent = path.hasPrefix("/t/") || path.hasPrefix("/go/")
         if landed.isEmpty || landed == "/", isContent { throw form == nil ? V2EXError.notFound : .uncertain }
-        return data
+        return (data, landed)
     }
 
     private static func escape(_ text: String) -> String {

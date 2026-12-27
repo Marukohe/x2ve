@@ -104,6 +104,12 @@ struct FeedView: View {
                     .accessibilityLabel(app.isPinned(node) ? tr("Remove from sidebar") : tr("Pin to sidebar"))
                 }
             }
+            if feed != .favorites {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { app.compose() } label: { Image(systemName: "square.and.pencil").foregroundStyle(Color.ink) }
+                        .accessibilityLabel(tr("New topic"))
+                }
+            }
         }
     }
 

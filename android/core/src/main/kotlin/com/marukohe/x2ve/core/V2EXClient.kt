@@ -19,6 +19,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
+import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -173,9 +174,26 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         else PageParser.problem(result)?.let { throw V2EXError.Rejected(it) }
     }
 
+    /** Posts a new topic and returns its number. */
+    suspend fun createTopic(title: String, content: String, node: NodeRef): Int {
+        val page = signedInPage("/write?node=" + URLEncoder.encode(node.name, "UTF-8"))
+        val known = PageParser.topicForm(page)
+        // Without a form the page says why this user cannot post.
+        if (known == null) PageParser.problem(page)?.let { throw V2EXError.Rejected(it) }
+        val form = known.orEmpty() + mapOf("title" to title, "content" to content, "node_name" to node.name, "syntax" to "markdown", "once" to token())
+        var landed = ""
+        val result = load("/write", form = form) { landed = it }
+        PageParser.topicID(landed)?.let { return it }
+        throw PageParser.problem(result)?.let { V2EXError.Rejected(it) } ?: V2EXError.Uncertain()
+    }
+
+    suspend fun previewTopic(text: String) = preview(mapOf("md" to text, "topic_content" to "1"))
+
     /** The reply as the site would show it, from the same renderer its own preview uses. */
-    suspend fun previewReply(text: String, parent: Reply? = null): List<Block> {
-        val form = mapOf("text" to content(text, parent, linked = true), "reply" to "1", "topic_content" to "1")
+    suspend fun previewReply(text: String, parent: Reply? = null) =
+        preview(mapOf("text" to content(text, parent, linked = true), "reply" to "1", "topic_content" to "1"))
+
+    private suspend fun preview(form: Map<String, String>): List<Block> {
         val html = try { load("/preview/markdown", form = form, accept = "text/html") }
         catch (_: V2EXError.Uncertain) { throw V2EXError.Offline() }  // Nothing was posted
         return parse(html, PageParser::preview)
@@ -194,8 +212,8 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         return result
     }
 
-    /** Sends a POST when there is a form. [accept] marks a request the site's own scripts would make. */
-    private suspend fun load(path: String, form: Map<String, String>? = null, accept: String? = null, isAction: Boolean = form != null): String {
+    /** Sends a POST when there is a form. [accept] marks a request the site's own scripts would make. [landed] gets the path it ended up on. */
+    private suspend fun load(path: String, form: Map<String, String>? = null, accept: String? = null, isAction: Boolean = form != null, landed: (String) -> Unit = {}): String {
         val origin = origin
         val request = Request.Builder().url(origin + path).header("Accept-Language", "zh-CN,zh;q=0.9").header("User-Agent", USER_AGENT)
         if (form != null) {
@@ -206,7 +224,7 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         if (accept != null) request.header("Accept", accept).header("X-Requested-With", "XMLHttpRequest")
         val started = System.currentTimeMillis()
         try {
-            return (if (isAction) once else http).newCall(request.build()).await { response -> check(response, path, form != null, started) }
+            return (if (isAction) once else http).newCall(request.build()).await { response -> landed(response.request.url.encodedPath); check(response, path, form != null, started) }
         } catch (error: IOException) {
             val neverSent = error is UnknownHostException || error is ConnectException
             throw if (form == null || neverSent) V2EXError.Offline() else V2EXError.Uncertain()
@@ -214,6 +232,8 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
     }
 
     private fun check(response: Response, path: String, isPost: Boolean, started: Long): String {
+        // The new topic exists from here on, even if its page does not load.
+        if (isPost && path == "/write" && PageParser.topicID(response.request.url.encodedPath) != null) return ""
         if (response.header("cf-mitigated") == "challenge") throw V2EXError.Challenged()
         when (response.code) {
             200 -> {}
@@ -264,6 +284,9 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
     suspend fun clearCache() = withContext(Dispatchers.IO) { folder.listFiles()?.forEach { it.delete() }; Unit }
 
     companion object {
+        /** Limits of the site's own page, which counts UTF-16 units. */
+        const val TITLE_LIMIT = 120
+        const val CONTENT_LIMIT = 20_000
         private const val ORIGIN = "origin"
         /** Must not say "Android": the site then sends its mobile pages, which have other markup. */
         const val USER_AGENT = "x2ve"

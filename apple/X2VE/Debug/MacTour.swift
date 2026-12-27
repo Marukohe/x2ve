@@ -51,6 +51,11 @@ struct MacTour {
         shot("5-settings")
         app.showsSettings = false
         await wait(1)
+        app.composing = ComposeRequest(node: NodeRef(name: "python", title: "Python"))
+        await wait(2)
+        shot("9-compose")
+        app.composing = nil
+        await wait(1)
         app.showsSignIn = true
         await wait(6)
         shot("6-signin")

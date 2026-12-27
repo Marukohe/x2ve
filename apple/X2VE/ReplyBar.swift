@@ -4,7 +4,7 @@ import X2VEKit
 
 /// The reply being written. It is apart from the topic screen, so that typing and opening never redraw the topic.
 @MainActor @Observable
-final class ReplyState {
+final class ReplyState: EditorOwner {
     let topic: Int
     /// The reply being answered; nil for the topic itself.
     private(set) var parent: Reply?
@@ -15,16 +15,16 @@ final class ReplyState {
     private(set) var preview: [Block]?
     private(set) var error: String?
     fileprivate(set) var isFocused = false
-    fileprivate(set) var height: CGFloat = 0
+    var height: CGFloat = 0
     @ObservationIgnored private var isPausing = false
     /// Runs from choosing a reply to answer until the keyboard is there to stay.
     @ObservationIgnored private var opening: Task<Void, Never>?
     /// Set until the reply being answered has been scrolled into view.
     @ObservationIgnored private var needsScroll = false
     /// Made when first shown: SwiftUI creates and drops many states that never get on screen.
-    @ObservationIgnored private(set) lazy var editor: ReplyEditor = {
-        let editor = ReplyEditor()
-        editor.state = self
+    @ObservationIgnored private(set) lazy var editor: MarkdownEditor = {
+        let editor = MarkdownEditor(identifier: "reply-text") { tr("Write a reply") }
+        editor.owner = self
         return editor
     }()
     @ObservationIgnored var drafts: ReplyDrafts?
@@ -81,7 +81,7 @@ final class ReplyState {
     }
 
     /// The bar already has its place above the keyboard by now, so the topic moves together with the two instead of after them.
-    fileprivate func keyboardShows() {
+    func keyboardShows() {
         guard opening != nil else { return }
         DispatchQueue.main.async { self.showParent() }
     }
@@ -136,7 +136,7 @@ final class ReplyState {
         isPausing = false
     }
 
-    fileprivate func focusChanged(_ focused: Bool) {
+    func focusChanged(_ focused: Bool) {
         withAnimation(.snappy(duration: 0.25)) {
             isFocused = focused
             if focused { isActive = true }
@@ -148,7 +148,7 @@ final class ReplyState {
         }
     }
 
-    fileprivate func textChanged() {
+    func textChanged() {
         drafts?.texts[key] = editor.text
         if isEmpty != text.isEmpty { isEmpty = text.isEmpty }
         if isPreviewing { isPreviewing = false }  // Typing goes back to writing
@@ -242,7 +242,7 @@ struct ReplyBar: View {
 
     private var writing: some View {
         let line = state.editor.lineHeight
-        return ReplyEditorView(editor: state.editor)
+        return MarkdownEditorView(editor: state.editor)
             .frame(height: min(max(state.height, line), line * 6) + 22)
             .overlay(alignment: .topLeading) {
                 if state.isEmpty {
@@ -291,25 +291,13 @@ struct ReplyBar: View {
 
     private var tools: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    tool("bold", tr("Bold")) { MarkdownEditing.wrap($0, $1, with: "**") }
-                    tool("italic", tr("Italic")) { MarkdownEditing.wrap($0, $1, with: "*") }
-                    tool("link", tr("Link")) { MarkdownEditing.link($0, $1) }
-                    tool("chevron.left.forwardslash.chevron.right", tr("Code")) { MarkdownEditing.code($0, $1) }
-                    tool("text.quote", tr("Quote")) { MarkdownEditing.toggle(.quote, $0, $1) }
-                    tool("list.bullet", tr("Bulleted list")) { MarkdownEditing.toggle(.bullets, $0, $1) }
-                    tool("list.number", tr("Numbered list")) { MarkdownEditing.toggle(.numbers, $0, $1) }
-                }
-                .padding(.leading, 8)
-            }
-            .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .disabled(state.isPreviewing || state.isSending).opacity(state.isPreviewing ? 0.35 : 1)
+            MarkdownTools(editor: state.editor)
+                .disabled(state.isPreviewing || state.isSending).opacity(state.isPreviewing ? 0.35 : 1)
             if state.isFocused {
-                Button { state.hideKeyboard() } label: { icon("keyboard.chevron.compact.down", .ink) }
+                Button { state.hideKeyboard() } label: { MarkdownTools.icon("keyboard.chevron.compact.down", .ink) }
                     .buttonStyle(.plain).accessibilityLabel(tr("Hide keyboard"))
             }
-            Button { state.togglePreview() } label: { icon(state.isPreviewing ? "pencil" : "eye", state.isPreviewing ? .brand : .ink) }
+            Button { state.togglePreview() } label: { MarkdownTools.icon(state.isPreviewing ? "pencil" : "eye", state.isPreviewing ? .brand : .ink) }
                 .buttonStyle(.plain).disabled(state.isEmpty || state.isSending).opacity(state.isEmpty ? 0.35 : 1)
                 .accessibilityLabel(state.isPreviewing ? tr("Keep writing") : tr("Preview"))
             Button { Task { await state.send() } } label: {
@@ -325,15 +313,6 @@ struct ReplyBar: View {
             .accessibilityLabel(tr("Send")).accessibilityIdentifier("send-reply")
         }
         .padding(.trailing, 2)
-    }
-
-    private func tool(_ name: String, _ label: String, edit: @escaping (String, NSRange) -> TextEdit) -> some View {
-        Button { state.editor.apply(edit(state.editor.text, state.editor.selectedRange)) } label: { icon(name, .ink, width: 35) }
-            .buttonStyle(.plain).accessibilityLabel(label)
-    }
-
-    private func icon(_ name: String, _ color: Color, width: CGFloat = 38) -> some View {
-        Image(systemName: name).font(.system(size: 15)).foregroundStyle(color).frame(width: width, height: 44).contentShape(Rectangle())
     }
 }
 
@@ -375,89 +354,4 @@ struct TapToHideKeyboard: UIViewRepresentable {
             !(other is UIPanGestureRecognizer)
         }
     }
-}
-
-private struct ReplyEditorView: UIViewRepresentable {
-    let editor: ReplyEditor
-    func makeUIView(context: Context) -> ReplyEditor { editor }
-    func updateUIView(_ view: ReplyEditor, context: Context) { view.updateFont() }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ReplyEditor, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
-}
-
-final class ReplyEditor: UITextView, UITextViewDelegate {
-    fileprivate weak var state: ReplyState?
-    private var measuredWidth: CGFloat = 0
-    /// Whether the keyboard is really on screen. Focus alone does not say so.
-    var hasKeyboard: Bool { isFirstResponder && isKeyboardUp }
-    private var isKeyboardUp = false
-    var lineHeight: CGFloat { ceil(font?.lineHeight ?? 21) }
-
-    init() {
-        super.init(frame: .zero, textContainer: nil)
-        delegate = self
-        backgroundColor = .clear
-        textColor = UIColor(Color.ink)
-        textContainerInset = UIEdgeInsets(top: 11, left: 18, bottom: 11, right: 18)
-        textContainer.lineFragmentPadding = 0
-        accessibilityIdentifier = "reply-text"
-        // Quotes and dashes have a meaning in Markdown.
-        smartQuotesType = .no
-        smartDashesType = .no
-        #if DEBUG
-        // Typing with autocorrection on deadlocks the iOS 27 simulator.
-        if ProcessInfo.processInfo.environment["X2VE_HOST"] != nil { autocorrectionType = .no }
-        #endif
-        updateFont()
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(keyboardShows), name: UIResponder.keyboardWillShowNotification, object: nil)
-        center.addObserver(self, selector: #selector(keyboardHides), name: UIResponder.keyboardWillHideNotification, object: nil)
-    }
-    @objc private func keyboardShows() { isKeyboardUp = true; state?.keyboardShows() }
-    @objc private func keyboardHides() { isKeyboardUp = false }
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    fileprivate func updateFont() {
-        let size = UIFontMetrics.default.scaledValue(for: 17) * CGFloat(Settings.shared.textScale) * Platform.textScale
-        if font?.pointSize != size { font = .systemFont(ofSize: size); measure() }
-        accessibilityLabel = tr("Write a reply")
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        if bounds.width != measuredWidth { measuredWidth = bounds.width; measure() }
-    }
-
-    private func measure() {
-        guard bounds.width > 0 else { return }
-        let height = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height - 22
-        if let state, abs(state.height - height) > 0.5 { DispatchQueue.main.async { state.height = height } }
-    }
-
-    fileprivate func replaceAll(_ value: String) {
-        guard text != value else { return }
-        text = value
-        textViewDidChange(self)
-    }
-
-    /// Goes through the text input system, so undo keeps working.
-    func apply(_ edit: TextEdit) {
-        guard let start = position(from: beginningOfDocument, offset: edit.range.location),
-              let end = position(from: start, offset: edit.range.length), let range = textRange(from: start, to: end) else { return }
-        replace(range, withText: edit.text)
-        selectedRange = edit.selection
-        becomeFirstResponder()
-    }
-
-    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText string: String) -> Bool {
-        // Locked while sending. Turning off isEditable would also hide the keyboard.
-        if state?.isSending == true { return false }
-        guard string == "\n", markedTextRange == nil, let edit = MarkdownEditing.newline(text, range) else { return true }
-        apply(edit)
-        return false
-    }
-
-    func textViewDidChange(_ textView: UITextView) { measure(); state?.textChanged() }
-    func textViewDidBeginEditing(_ textView: UITextView) { state?.focusChanged(true) }
-    func textViewDidEndEditing(_ textView: UITextView) { state?.focusChanged(false) }
 }

@@ -137,12 +137,6 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     /** The user is done for now: an empty bar closes, and a draft stays in view. */
     fun keyboardHidden() { if (isEmpty && !isSending && error == null) close() }
 
-    fun apply(change: (String, Int, Int) -> TextEdit) = field.edit {
-        val edit = change(asCharSequence().toString(), selection.min, selection.max)
-        replace(edit.start, edit.end, edit.text)
-        selection = TextRange(edit.selectionStart, edit.selectionEnd)
-    }
-
     fun togglePreview() {
         isPreviewing = !isPreviewing
         if (!isPreviewing) return
@@ -175,7 +169,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
 }
 
 /** Starts the next item when Enter is pressed in a quote or list. */
-private val continueLists = InputTransformation {
+val continueLists = InputTransformation {
     if (changes.changeCount != 1) return@InputTransformation
     val new = changes.getRange(0)
     val old = changes.getOriginalRange(0)
@@ -184,6 +178,28 @@ private val continueLists = InputTransformation {
     revertAllChanges()
     replace(edit.start, edit.end, edit.text)
     selection = TextRange(edit.selectionStart, edit.selectionEnd)
+}
+
+fun TextFieldState.apply(change: (String, Int, Int) -> TextEdit) = edit {
+    val edit = change(asCharSequence().toString(), selection.min, selection.max)
+    replace(edit.start, edit.end, edit.text)
+    selection = TextRange(edit.selectionStart, edit.selectionEnd)
+}
+
+/** Buttons for the common Markdown marks. */
+@Composable
+fun MarkdownTools(modifier: Modifier, isEnabled: Boolean, apply: ((String, Int, Int) -> TextEdit) -> Unit) {
+    Row(modifier.horizontalScroll(rememberScrollState())) {
+        @Composable fun tool(icon: String, name: String, change: (String, Int, Int) -> TextEdit) =
+            BarButton(icon, name, Modifier.width(36.dp), isEnabled = isEnabled) { apply(change) }
+        tool("format_bold", tr("Bold")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "**") }
+        tool("format_italic", tr("Italic")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "*") }
+        tool("link", tr("Link"), MarkdownEditing::link)
+        tool("code", tr("Code"), MarkdownEditing::code)
+        tool("format_quote", tr("Quote")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Quote, text, start, end) }
+        tool("format_list_bulleted", tr("Bulleted list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Bullets, text, start, end) }
+        tool("format_list_numbered", tr("Numbered list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Numbers, text, start, end) }
+    }
 }
 
 /** While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text. */
@@ -258,17 +274,7 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
             cursorBrush = SolidColor(Palette.accent), scrollState = scroll,
             decorator = { inner -> Box { if (state.field.text.isEmpty()) Text(label, color = Palette.soft, style = font(17, spacing = 1.4f)); inner() } })
         Row(Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).alpha(if (state.isPreviewing) 0.35f else 1f).horizontalScroll(rememberScrollState())) {
-                @Composable fun tool(icon: String, name: String, change: (String, Int, Int) -> TextEdit) =
-                    BarButton(icon, name, Modifier.width(36.dp), isEnabled = !state.isPreviewing && !state.isSending) { state.apply(change) }
-                tool("format_bold", tr("Bold")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "**") }
-                tool("format_italic", tr("Italic")) { text, start, end -> MarkdownEditing.wrap(text, start, end, "*") }
-                tool("link", tr("Link"), MarkdownEditing::link)
-                tool("code", tr("Code"), MarkdownEditing::code)
-                tool("format_quote", tr("Quote")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Quote, text, start, end) }
-                tool("format_list_bulleted", tr("Bulleted list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Bullets, text, start, end) }
-                tool("format_list_numbered", tr("Numbered list")) { text, start, end -> MarkdownEditing.toggle(MarkdownEditing.LineStyle.Numbers, text, start, end) }
-            }
+            MarkdownTools(Modifier.weight(1f).alpha(if (state.isPreviewing) 0.35f else 1f), !state.isPreviewing && !state.isSending, state.field::apply)
             if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
             BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
                 Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
