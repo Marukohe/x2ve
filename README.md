@@ -8,7 +8,7 @@ An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Andr
 
 - Read home tabs, nodes, topics and member pages without signing in
 - Replies as a tree or in six other layouts, with their floor numbers
-- Reply in Markdown, thank, favorite, block and report
+- Post topics and reply in Markdown, thank, favorite, block and report
 - Notifications and the daily check-in
 - Three columns on wide screens, dark mode and adjustable text size
 - Simplified Chinese, Traditional Chinese and English
