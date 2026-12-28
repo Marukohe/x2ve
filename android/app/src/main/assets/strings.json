@@ -81,6 +81,10 @@
     "zh-Hans": "已感谢",
     "zh-Hant": "已感謝"
   },
+  "Answers": {
+    "zh-Hans": "回复",
+    "zh-Hant": "回覆"
+  },
   "Appearance": {
     "zh-Hans": "外观",
     "zh-Hant": "外觀"
@@ -165,6 +169,10 @@
     "zh-Hans": "对话",
     "zh-Hant": "對話"
   },
+  "Conversation lines": {
+    "zh-Hans": "对话连线",
+    "zh-Hant": "對話連線"
+  },
   "Copy link": {
     "zh-Hans": "复制链接",
     "zh-Hant": "複製連結"
@@ -201,9 +209,17 @@
     "zh-Hans": "查找节点",
     "zh-Hant": "尋找節點"
   },
+  "Flat": {
+    "zh-Hans": "经典平铺",
+    "zh-Hant": "經典平鋪"
+  },
   "Floor %s": {
     "zh-Hans": "第 %s 楼",
     "zh-Hant": "第 %s 樓"
+  },
+  "Fold the replies to floor %s": {
+    "zh-Hans": "收起第 %s 楼的回复",
+    "zh-Hant": "收合第 %s 樓的回覆"
   },
   "Forgot password": {
     "zh-Hans": "忘记密码",
@@ -269,6 +285,10 @@
     "zh-Hans": "链接",
     "zh-Hant": "連結"
   },
+  "Links with preview": {
+    "zh-Hans": "角标预览",
+    "zh-Hant": "角標預覽"
+  },
   "Loading": {
     "zh-Hans": "正在读取",
     "zh-Hant": "正在讀取"
@@ -288,6 +308,10 @@
   "More": {
     "zh-Hans": "更多",
     "zh-Hant": "更多"
+  },
+  "Nested box": {
+    "zh-Hans": "楼中楼",
+    "zh-Hant": "樓中樓"
   },
   "New image": {
     "zh-Hans": "换一张验证码",
@@ -389,6 +413,14 @@
     "zh-Hans": "引用",
     "zh-Hant": "引用"
   },
+  "Quoted line": {
+    "zh-Hans": "引用条",
+    "zh-Hant": "引用條"
+  },
+  "Quoted replies": {
+    "zh-Hans": "引用楼层",
+    "zh-Hant": "引用樓層"
+  },
   "Remove %s from favorites": {
     "zh-Hans": "取消收藏%s",
     "zh-Hant": "取消收藏%s"
@@ -416,6 +448,10 @@
   "Reply": {
     "zh-Hans": "回复",
     "zh-Hant": "回覆"
+  },
+  "Reply layout": {
+    "zh-Hans": "回复显示方式",
+    "zh-Hant": "回覆顯示方式"
   },
   "Reply sent": {
     "zh-Hans": "回复已发送",
@@ -557,6 +593,10 @@
   "Topics": {
     "zh-Hans": "主题",
     "zh-Hant": "主題"
+  },
+  "Tree": {
+    "zh-Hans": "树形缩进",
+    "zh-Hant": "樹狀縮排"
   },
   "Two-step code": {
     "zh-Hans": "两步验证码",

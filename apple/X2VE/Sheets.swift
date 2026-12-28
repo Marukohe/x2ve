@@ -113,6 +113,7 @@ private struct NodeRow: View {
 struct SettingsSheet: View {
     private let account = AccountModel.shared
     @State private var cleared = false
+    @State private var choosesReplyStyle = false
 
     var body: some View {
         @Bindable var settings = Settings.shared
@@ -134,6 +135,17 @@ struct SettingsSheet: View {
                     }
 
                     VStack(spacing: 0) {
+                        Button { choosesReplyStyle = true } label: {
+                            HStack(spacing: 8) {
+                                Text(tr("Reply layout"))
+                                Spacer()
+                                Text(settings.replyStyle.title).foregroundStyle(Color.soft)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
+                            }
+                            .padding(.horizontal, 16).frame(minHeight: Platform.size(54, mac: 42)).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 16)
                         if !Platform.isMac {
                             Toggle(tr("Haptics"), isOn: $settings.haptics).tint(.brand)
                                 .padding(.horizontal, 16).frame(minHeight: 54)
@@ -175,6 +187,7 @@ struct SettingsSheet: View {
                 .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30)
             }
         }
+        .sheet(isPresented: $choosesReplyStyle) { ReplyStyleSheet().sheetStyle().macSheet(height: 560) }
     }
 
     /// One card with a line for each choice on a Mac, a card for each elsewhere.

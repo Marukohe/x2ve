@@ -32,7 +32,11 @@ final class TopicStore {
         didSet { ImageLoader.shared.prefetch(replies.map(\.avatar)) }
     }
     private(set) var conversation = Conversation()
+    /// Without the ones below folded replies.
     private(set) var rows: [ThreadRow] = []
+    private(set) var style = Settings.shared.replyStyle
+    @ObservationIgnored private var allRows: [ThreadRow] = []
+    @ObservationIgnored private var folded: Set<Int> = []
     private(set) var error: String?
     private(set) var needsSignIn = false
     private var pages: [[Reply]] = []
@@ -66,7 +70,8 @@ final class TopicStore {
         topic = sample
         replies = sample.replies
         conversation = Conversation(replies)
-        rows = conversation.rows(replies)
+        allRows = conversation.rows(replies, style: style)
+        rows = allRows
         loaded = true
     }
 
@@ -128,7 +133,7 @@ final class TopicStore {
     }
 
     private struct Arrangement: Sendable {
-        let replies: [Reply], conversation: Conversation, rows: [ThreadRow]
+        let replies: [Reply], conversation: Conversation, rows: [ThreadRow], style: ReplyStyle
         let version: Int
     }
 
@@ -138,30 +143,38 @@ final class TopicStore {
     private func apply(_ result: Arrangement) {
         guard result.version == version else { return }  // A newer one is on its way
         conversation = result.conversation
-        if rows != result.rows { rows = result.rows }
+        if style != result.style { style = result.style }
+        allRows = result.rows
+        let shown = Conversation.visible(allRows, folded: folded)
+        if rows != shown { rows = shown }
         if replies != result.replies { replies = result.replies }
+    }
+
+    func toggleFold(_ id: Int) {
+        if folded.remove(id) == nil { folded.insert(id) }
+        withAnimation(.snappy(duration: 0.25)) { rows = Conversation.visible(allRows, folded: folded) }
     }
 
     /// Works out the threads and lays out every text away from the main thread, so rows only have to appear.
     private func arranged(with detail: TopicDetail? = nil) async -> Arrangement {
         version += 1
-        let version = version, pages = pages, blocked = Set(AccountModel.shared.blocked)
+        let version = version, pages = pages, style = Settings.shared.replyStyle, blocked = Set(AccountModel.shared.blocked)
         let scale = SelectableText.scale, width = Layout.shared.textWidth
         return await Task.detached(priority: .userInitiated) {
             let visible = pages.map { $0.filter { !blocked.contains($0.author.lowercased()) } }
             let replies = visible.flatMap { $0 }
             let conversation = Conversation(replies)
-            let rows = visible.flatMap(conversation.rows)
+            let rows = visible.flatMap { conversation.rows($0, style: style) }
             func prepare(_ rows: some Sequence<ThreadRow>) {
                 for row in rows {
-                    RichContent.prepare(row.reply.content, size: 16, scale: scale, width: width - ReplyRow.inset(nested: row.root != nil))
+                    RichContent.prepare(row.reply.content, size: 16, scale: scale, width: width - row.inset(style))
                 }
             }
             if let detail { RichContent.prepare(detail.content, size: 17, scale: scale, width: width) }
             // The first screens now; the rest while the user is already reading.
             prepare(rows.prefix(15))
             Task.detached(priority: .utility) { prepare(rows.dropFirst(15)) }
-            return Arrangement(replies: replies, conversation: conversation, rows: rows, version: version)
+            return Arrangement(replies: replies, conversation: conversation, rows: rows, style: style, version: version)
         }.value
     }
 
@@ -285,6 +298,7 @@ struct TopicView: View {
             }
         }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
+        .onChange(of: Settings.shared.replyStyle) { Task { await store.arrange() } }
         .onChange(of: account.blocked) { Task { await store.arrange() } }
         .onChange(of: app.path) { reply.pause() }
         .onChange(of: app.refreshes) { Task { await store.reload() } }
@@ -458,7 +472,8 @@ struct TopicView: View {
             }
         } else {
             ForEach(store.rows) { row in
-                ThreadRowView(row: row, stamp: store.stamp, openThread: { focused = row.reply }, more: { selectedAt = $0; selected = row.reply }).equatable()
+                ThreadRowView(row: row, style: store.style, stamp: store.stamp, openThread: { focused = row.reply }, more: { selectedAt = $0; selected = row.reply },
+                              fold: { store.toggleFold(row.id) }).equatable()
                     .onAppear { if row.id == store.trigger { Task { await store.loadMore() } } }
             }
         }
@@ -493,72 +508,25 @@ private struct TextPlaceholder: View {
     }
 }
 
-/// First comments sit at the edge; replies to them are indented one level and joined by a line.
-private struct ThreadRowView: View, Equatable {
-    let row: ThreadRow
-    let stamp: Int
-    let openThread: () -> Void
-    let more: (CGRect) -> Void
-    fileprivate static let indent: CGFloat = 44
-
-    /// The actions only set state on the screen, so they never differ.
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.row == b.row && a.stamp == b.stamp }
-
-    var body: some View {
-        let nested = row.root != nil
-        VStack(spacing: 0) {
-            if !nested { Rectangle().fill(Color.hairline).frame(height: 0.5) }
-            ReplyRow(reply: row.reply,
-                     quoted: nested ? nil : row.parent,
-                     // When replying to the first comment, the position already says so; do not repeat it.
-                     target: nested && row.parent?.id != row.root?.id ? row.parent : nil,
-                     avatarSize: nested ? 24 : 32, openThread: openThread, more: more)
-                .padding(.leading, nested ? Self.indent : 0)
-                .padding(.top, nested ? 10 : 16).padding(.bottom, row.continues ? 10 : 18)
-                .background {
-                    ThreadLine(nested: nested, continues: row.continues)
-                        .stroke(Color.selected, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                        .accessibilityHidden(true)
-                }
-        }
-    }
-}
-
-private struct ThreadLine: Shape {
-    let nested: Bool
-    let continues: Bool
-
-    func path(in rect: CGRect) -> Path {
-        let x: CGFloat = 16  // Center line of the first comment's avatar
-        var path = Path()
-        if nested {
-            let y: CGFloat = 10 + 12, radius: CGFloat = 10  // Center line of the indented avatar
-            path.move(to: CGPoint(x: x, y: 0))
-            path.addLine(to: CGPoint(x: x, y: y - radius))
-            path.addQuadCurve(to: CGPoint(x: x + radius, y: y), control: CGPoint(x: x, y: y))
-            path.addLine(to: CGPoint(x: 38, y: y))
-        }
-        if continues {
-            path.move(to: CGPoint(x: x, y: nested ? 0 : 16 + 32 + 6))
-            path.addLine(to: CGPoint(x: x, y: rect.maxY))
-        }
-        return path
-    }
-}
-
 struct ReplyRow: View {
     let reply: Reply
     /// Quotes one line of the parent when it is not nearby.
     var quoted: Reply?
     /// Shows only the floor number when the parent is in the same thread but is not the first comment.
     var target: Reply?
+    /// Names the parent in a small link that shows it in place.
+    var chip: Reply?
+    /// The same for the replies that answer this one.
+    var answers: [Reply] = []
+    /// The parent, its parent and so on, quoted inside each other.
+    var ancestors: [Reply] = []
+    /// How many answers are folded away.
+    var hidden = 0
+    var unfold: () -> Void = {}
     var avatarSize: CGFloat = 32
     var openThread: () -> Void = {}
     /// Opens the actions for this reply, given the button's place on the page; nil hides the button.
     var more: ((CGRect) -> Void)?
-
-    /// What the indent, avatar and gap take from the width of the text.
-    nonisolated static func inset(nested: Bool) -> CGFloat { nested ? 44 + 24 + 10 : 32 + 12 }
 
     var body: some View {
         HStack(alignment: .top, spacing: avatarSize < 32 ? 10 : 12) {
@@ -585,6 +553,7 @@ struct ReplyRow: View {
                         .accessibilityLabel(tr("Reply to floor \(target.floor), \(target.author)"))
                         .accessibilityHint(tr("View conversation")).accessibilityIdentifier("parent")
                     }
+                    if let chip { ReplyChip(reply: chip, isParent: true) }
                     Text(reply.date?.ago ?? "").font(.app(12)).foregroundStyle(Color.soft).fixedSize()
                     Spacer(minLength: 4)
                     if reply.thanks > 0 {
@@ -621,7 +590,22 @@ struct ReplyRow: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(tr("View conversation")).accessibilityIdentifier("parent")
                 }
+                if !ancestors.isEmpty {
+                    Button(action: openThread) { ReplyQuote(chain: ancestors[...]) }
+                        .buttonStyle(.plain).accessibilityHint(tr("View conversation")).accessibilityIdentifier("parent")
+                }
                 RichContent(blocks: reply.content, size: 16)
+                if !answers.isEmpty { ReplyAnswers(replies: answers) }
+                if hidden > 0 {
+                    Button(action: unfold) {
+                        HStack(spacing: 5) {
+                            Text(tr("\(hidden) replies"))
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        }
+                        .font(.app(13)).foregroundStyle(Color.brand).padding(.vertical, 10).padding(.trailing, 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(.vertical, -6).accessibilityHint(tr("Shows the folded replies"))
+                }
             }
         }
     }

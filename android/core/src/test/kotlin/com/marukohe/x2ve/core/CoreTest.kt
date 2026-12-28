@@ -108,6 +108,66 @@ class CoreTest {
         assertEquals(5, next.first().parent?.floor)
     }
 
+    @Test fun severalMentions() {
+        val replies = listOf(
+            reply(1, "ann", "First"), reply(2, "bob", "Second"), reply(3, "op", "@ann\n@bob both of you"), reply(4, "op", "@ann #1 @bob #2 again"),
+            reply(5, "op", "@ann @Ann twice the same"), reply(6, "op", "@ann yes\n@bob no"), reply(7, "op", "I agree with @bob and @ann"),
+        )
+        val talk = Conversation(replies)
+        assertEquals(listOf(null, null, null, null, 1, 1, 2), replies.map { talk.parent(it)?.floor })
+    }
+
+    @Test fun tree() {
+        val page = listOf(
+            reply(1, "a", "x"), reply(2, "b", "@a #1"), reply(3, "c", "@b #2"), reply(4, "d", "@a #1"), reply(5, "e", "@c #3"),
+            reply(6, "f", "@e #5"), reply(7, "g", "@f #6"), reply(8, "h", "@g #7"), reply(9, "i", "x"),
+        )
+        val rows = Conversation(page).rows(page, ReplyStyle.Tree)
+        assertEquals(listOf(1, 2, 3, 5, 6, 7, 8, 4, 9), rows.map { it.reply.floor })
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 5, 1, 0), rows.map { it.depth })
+        assertEquals(listOf(false, true, true, true, true, true, false, true, false), rows.map { it.isUnderParent })
+        assertEquals(listOf(listOf(0), listOf(0, 1), listOf(0, 2), listOf(0, 3), listOf(0, 4), listOf(0, 4), listOf(0), listOf(), listOf()), rows.map { it.levels })
+        assertEquals(listOf(7, 5, 4, 3, 2, 0, 0, 0, 0), rows.map { it.descendants })
+        val id = { floor: Int -> page[floor - 1].id }
+        val folded = Conversation.visible(rows, setOf(id(3)))
+        assertEquals(listOf(1, 2, 3, 4, 9), folded.map { it.reply.floor })
+        assertEquals(listOf(listOf(0), listOf(0, 1), listOf(0), listOf(), listOf()), folded.map { it.levels })
+        assertEquals(listOf(true, true, true, false, false), folded.map { it.continues })
+        assertEquals(listOf(false, false, true, false, false), folded.map { it.isFolded })
+        assertEquals(listOf(1, 9), Conversation.visible(rows, setOf(id(1), id(3))).map { it.reply.floor })
+        val nested = Conversation(page).rows(page, ReplyStyle.Nested)
+        assertEquals(listOf(2), nested.filter { it.opens }.map { it.reply.floor })
+        assertEquals(listOf(0, 1, 1, 1, 1, 1, 1, 1, 0), nested.map { it.depth })
+        assertEquals(listOf(false, true, false, false, false, false, false, true, false), nested.map { it.isUnderParent })
+    }
+
+    @Test fun flatStyles() {
+        val page = listOf(reply(1, "a", "x"), reply(2, "b", "x"), reply(3, "c", "@a"), reply(4, "d", "@b"), reply(5, "e", "@c"), reply(6, "f", "@a"), reply(7, "g", "x"))
+        val talk = Conversation(page)
+        for (style in ReplyStyle.entries) if (!style.isThreaded) assertEquals((1..7).toList(), talk.rows(page, style).map { it.reply.floor })
+        assertEquals(listOf(listOf(3, 6), listOf(4), listOf(5), listOf(), listOf(), listOf(), listOf()), talk.rows(page, ReplyStyle.Chips).map { row -> row.answers.map { it.floor } })
+        assertEquals(listOf(3, 1), talk.rows(page, ReplyStyle.Quotes)[4].ancestors.map { it.floor })
+        val rows = talk.rows(page, ReplyStyle.Lines)
+        assertEquals(List(7) { 2 }, rows.map { it.lanes })
+        assertEquals(listOf(listOf(0), listOf(0, 1), listOf(0, 1), listOf(0, 1), listOf(0), listOf(0), listOf()), rows.map { row -> row.rails.map { it.lane } })
+        assertEquals(listOf(0, 1, 0, 1, 0, 0, null), rows.map { row -> row.rails.firstOrNull { it.isStation }?.color })
+        assertEquals(listOf(false, false, false, false, false, true, false), rows.map { it.jumps })
+        assertEquals(listOf(Rail(0, 0, isStation = true, above = false, below = true)), rows[0].rails)
+        assertEquals(listOf(Rail(0, 0, isStation = true, above = true, below = false)), rows[5].rails)
+    }
+
+    /** Six conversations at once are one more than there are lanes. */
+    @Test fun linesRunOutOfLanes() {
+        val page = (1..6).map { reply(it, "u$it", "x") } + (1..6).map { reply(6 + it, "v$it", "@u$it") }
+        val rows = Conversation(page).rows(page, ReplyStyle.Lines)
+        assertEquals(5, rows[0].lanes)
+        // The fifth line is needed last, so it makes room for the sixth.
+        assertTrue(rows[4].rails.any { it.isStation && it.pausesBelow && !it.below })
+        assertTrue(rows[10].rails.any { it.isStation && it.pausesAbove && !it.above && it.color == 4 })
+        assertEquals(4, rows[5].rails.first { it.isStation }.lane)
+        assertTrue(rows.all { row -> row.rails.distinctBy { it.lane }.size == row.rails.size })
+    }
+
     /** Signed-in pages are hand-written after the site's scripts and other clients; there is no captured sample yet. */
     @Test fun signedInTopic() {
         val page = """

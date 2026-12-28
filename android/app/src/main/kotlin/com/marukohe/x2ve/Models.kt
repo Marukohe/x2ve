@@ -12,6 +12,7 @@ import com.marukohe.x2ve.core.Account
 import com.marukohe.x2ve.core.Feed
 import com.marukohe.x2ve.core.HomeTab
 import com.marukohe.x2ve.core.NodeRef
+import com.marukohe.x2ve.core.ReplyStyle
 import com.marukohe.x2ve.core.Storage
 import com.marukohe.x2ve.core.TopicSummary
 import com.marukohe.x2ve.core.V2EXError
@@ -75,6 +76,11 @@ class Settings(private val preferences: SharedPreferences) {
     var haptics: Boolean
         get() = hapticsState.value
         set(value) { hapticsState.value = value; preferences.edit().putBoolean("haptics", value).apply() }
+
+    private val replyStyleState = mutableStateOf(saved("replyStyle", ReplyStyle.Tree))
+    var replyStyle: ReplyStyle
+        get() = replyStyleState.value
+        set(value) { replyStyleState.value = value; save("replyStyle", value.name) }
 
     val isDark: Boolean get() = when (appearance) {
         Appearance.System -> system.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

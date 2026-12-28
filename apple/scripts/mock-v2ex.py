@@ -58,6 +58,17 @@ def topic(id, signed_in, problem=""):
                  '<input type="hidden" name="reply_parent_id" value=""></form>')
     return html
 
+TALK = [("ann", "I write down what I did every evening."), ("bob", "A recorder could do that."), ("cat", "@ann How long does it take you?"),
+        ("ann", "@cat Ten minutes, and it is worth it."), ("op", "@bob\n@dan You are both right, but it has to be easy."), ("cat", "@ann #4 That sounds good, I should try it too."),
+        ("dan", "@bob #2 And who listens to all of it?"), ("eve", "@ann #1 On paper or on the phone?"), ("bob", "@dan A computer, of course."), ("ann", "@eve On paper."),
+        ("fay", "I only keep photos."), ("cat", "@ann #10 Paper has no search.")]
+
+def talk(signed_in):
+    """Replies that answer each other in every way, for looking at the reply layouts."""
+    S["replies"], kept = [(i, a, t.replace("\n", "<br>"), None) for i, (a, t) in enumerate(TALK, 301)], S["replies"]
+    html = topic(200, signed_in); S["replies"] = kept
+    return html
+
 FIXTURES = pathlib.Path(__file__).parents[2] / "spec/fixtures"
 
 def long_topic(signed_in, page=1):
@@ -168,6 +179,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path.startswith("/t/") and S.get("slow"): time.sleep(4)
         if path == "/t/7": return self.send(page(me, topic(7, me)))
+        if path == "/t/200": return self.send(page(me, talk(me)))
         if path == "/t/100": return self.send(long_topic(me, int(query.get("p", ["1"])[0])))
         if path == "/go/perf": return self.send(long_list(int(query["p"][0])))
         if path == "/api/nodes/list.json": return self.send(all_nodes(), kind="application/json")

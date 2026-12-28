@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
@@ -28,6 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.marukohe.x2ve.core.ReplyStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +55,7 @@ class AccountTest {
             preferences.edit().clear().commit()
             context.cacheDir.resolve("test-pages").deleteRecursively()
             settings.language = Language.Simplified
+            settings.replyStyle = ReplyStyle.Tree
             context.start(preferences, HOST)
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -294,6 +297,59 @@ class AccountTest {
         return isVisible
     }
     private fun waitForKeyboard() = rule.waitUntil(10_000) { isKeyboardVisible }
+
+    /** Every way of showing replies, on the mock site's topic made for it. */
+    @Test fun replyLayouts() {
+        launch(Route.Topic(200))
+        see("第 1 楼的操作")
+        fun top(floor: Int) = rule.onNode(hasContentDescription("第 $floor 楼的操作")).getUnclippedBoundsInRoot().top
+        for (style in ReplyStyle.entries) {
+            instrumentation.runOnMainSync { settings.replyStyle = style }
+            rule.waitForIdle()
+            Thread.sleep(900)
+            shot("layout-$style")
+            assertEquals(style.isThreaded, top(3) < top(2))
+        }
+    }
+
+    @Test fun treeFolds() {
+        launch(Route.Topic(200))
+        tap("收起第 1 楼的回复")
+        gone("第 3 楼的操作")
+        see("6 条回复")
+        // Naming two members answers neither, so floor 5 is not among the replies to floor 2.
+        fun top(floor: Int) = rule.onNode(hasContentDescription("第 $floor 楼的操作")).getUnclippedBoundsInRoot().top
+        assertTrue(top(5) > top(9))
+        Thread.sleep(600)
+        shot("layout-folded")
+        tap("6 条回复")
+        see("第 3 楼的操作")
+    }
+
+    @Test fun replyPreview() {
+        launch(Route.Topic(200))
+        instrumentation.runOnMainSync { settings.replyStyle = ReplyStyle.Chips }
+        tap("cat #3")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("How long does it take", substring = true).fetchSemanticsNodes().size == 2 }
+        Thread.sleep(500)
+        shot("layout-preview")
+    }
+
+    @Test fun choosingLayout() {
+        launch()
+        tap("打开侧栏")
+        tap("设置")
+        tap("回复显示方式")
+        see("引用楼层")
+        Thread.sleep(700)
+        shot("layout-choices")
+        tap("楼中楼")
+        rule.waitUntil(5_000) { settings.replyStyle == ReplyStyle.Nested }
+        rule.onAllNodes(hasContentDescription("关闭")).onLast().performClick()
+        gone("引用楼层")
+        see("楼中楼")
+        shot("layout-settings")
+    }
 
     private companion object { const val HOST = "http://127.0.0.1:8378" }
 }

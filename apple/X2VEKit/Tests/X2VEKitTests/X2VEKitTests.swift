@@ -102,6 +102,67 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(next.first?.parent?.floor, 5)
     }
 
+    func testSeveralMentions() {
+        let replies = [
+            reply(1, "ann", "First"), reply(2, "bob", "Second"), reply(3, "op", "@ann\n@bob both of you"), reply(4, "op", "@ann #1 @bob #2 again"),
+            reply(5, "op", "@ann @Ann twice the same"), reply(6, "op", "@ann yes\n@bob no"), reply(7, "op", "I agree with @bob and @ann")
+        ]
+        let talk = Conversation(replies)
+        XCTAssertEqual(replies.map { talk.parent(of: $0)?.floor }, [nil, nil, nil, nil, 1, 1, 2])
+    }
+
+    func testTree() {
+        let page = [
+            reply(1, "a", "x"), reply(2, "b", "@a #1"), reply(3, "c", "@b #2"), reply(4, "d", "@a #1"), reply(5, "e", "@c #3"),
+            reply(6, "f", "@e #5"), reply(7, "g", "@f #6"), reply(8, "h", "@g #7"), reply(9, "i", "x")
+        ]
+        let rows = Conversation(page).rows(page, style: .tree)
+        XCTAssertEqual(rows.map(\.reply.floor), [1, 2, 3, 5, 6, 7, 8, 4, 9])
+        XCTAssertEqual(rows.map(\.depth), [0, 1, 2, 3, 4, 5, 5, 1, 0])
+        XCTAssertEqual(rows.map(\.isUnderParent), [false, true, true, true, true, true, false, true, false])
+        XCTAssertEqual(rows.map(\.levels), [[0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 4], [0], [], []])
+        XCTAssertEqual(rows.map(\.descendants), [7, 5, 4, 3, 2, 0, 0, 0, 0])
+        let folded = Conversation.visible(rows, folded: [30])
+        XCTAssertEqual(folded.map(\.reply.floor), [1, 2, 3, 4, 9])
+        XCTAssertEqual(folded.map(\.levels), [[0], [0, 1], [0], [], []])
+        XCTAssertEqual(folded.map(\.continues), [true, true, true, false, false])
+        XCTAssertEqual(folded.map(\.isFolded), [false, false, true, false, false])
+        XCTAssertEqual(Conversation.visible(rows, folded: [10, 30]).map(\.reply.floor), [1, 9])
+        let nested = Conversation(page).rows(page, style: .nested)
+        XCTAssertEqual(nested.filter(\.opens).map(\.reply.floor), [2])
+        XCTAssertEqual(nested.map(\.depth), [0, 1, 1, 1, 1, 1, 1, 1, 0])
+        XCTAssertEqual(nested.map(\.isUnderParent), [false, true, false, false, false, false, false, true, false])
+    }
+
+    func testFlatStyles() {
+        let page = [reply(1, "a", "x"), reply(2, "b", "x"), reply(3, "c", "@a"), reply(4, "d", "@b"), reply(5, "e", "@c"), reply(6, "f", "@a"), reply(7, "g", "x")]
+        let talk = Conversation(page)
+        for style in ReplyStyle.allCases where !style.isThreaded {
+            XCTAssertEqual(talk.rows(page, style: style).map(\.reply.floor), Array(1...7))
+        }
+        XCTAssertEqual(talk.rows(page, style: .chips).map { $0.answers.map(\.floor) }, [[3, 6], [4], [5], [], [], [], []])
+        XCTAssertEqual(talk.rows(page, style: .quotes)[4].ancestors.map(\.floor), [3, 1])
+        let rows = talk.rows(page, style: .lines)
+        XCTAssertEqual(rows.map(\.lanes), Array(repeating: 2, count: 7))
+        XCTAssertEqual(rows.map { $0.rails.map(\.lane) }, [[0], [0, 1], [0, 1], [0, 1], [0], [0], []])
+        XCTAssertEqual(rows.map { $0.rails.first { $0.isStation }?.color }, [0, 1, 0, 1, 0, 0, nil])
+        XCTAssertEqual(rows.map(\.jumps), [false, false, false, false, false, true, false])
+        XCTAssertEqual(rows[0].rails, [Rail(lane: 0, color: 0, isStation: true, above: false, below: true)])
+        XCTAssertEqual(rows[5].rails, [Rail(lane: 0, color: 0, isStation: true, above: true, below: false)])
+    }
+
+    /// Six conversations at once are one more than there are lanes.
+    func testLinesRunOutOfLanes() {
+        let page = (1...6).map { reply($0, "u\($0)", "x") } + (1...6).map { reply(6 + $0, "v\($0)", "@u\($0)") }
+        let rows = Conversation(page).rows(page, style: .lines)
+        XCTAssertEqual(rows[0].lanes, 5)
+        // The fifth line is needed last, so it makes room for the sixth.
+        XCTAssertTrue(rows[4].rails.contains { $0.isStation && $0.pausesBelow && !$0.below })
+        XCTAssertTrue(rows[10].rails.contains { $0.isStation && $0.pausesAbove && !$0.above && $0.color == 4 })
+        XCTAssertEqual(rows[5].rails.first { $0.isStation }?.lane, 4)
+        XCTAssertTrue(rows.allSatisfy { row in Set(row.rails.map(\.lane)).count == row.rails.count })
+    }
+
     /// Signed-in pages are hand-written after the site's scripts and other clients; there is no captured sample yet.
     func testSignedInTopic() throws {
         let page = """

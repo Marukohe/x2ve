@@ -20,7 +20,10 @@ class TopicStore(val id: Int) : ViewModel() {
         private set
     var replies: List<Reply> by mutableStateOf(emptyList())
         private set
+    /** What the reply list shows, arranged in [style]. */
     var rows: List<ThreadRow> by mutableStateOf(emptyList())
+        private set
+    var style by mutableStateOf(settings.replyStyle)
         private set
     var conversation by mutableStateOf(Conversation())
         private set
@@ -38,6 +41,9 @@ class TopicStore(val id: Int) : ViewModel() {
 
     private var pages: List<List<Reply>> = emptyList()
     private var page = 1
+    private var allRows: List<ThreadRow> = emptyList()
+    /** Replies in the tree whose answers are put away. */
+    private var folded = emptySet<Int>()
     private var more: Job? = null
     private var action: Job? = null
     private var user = account.current?.username
@@ -77,14 +83,28 @@ class TopicStore(val id: Int) : ViewModel() {
     /** Rebuilds the threads without blocked users, away from the main thread. Each page forms its own threads. */
     private suspend fun arrange() {
         val pages = pages
+        val style = settings.replyStyle
         val blocked = account.blocked.toSet()
         val visible = pages.map { page -> page.filter { it.author.lowercase() !in blocked } }
         val all = visible.flatten()
-        val (talk, list) = withContext(Dispatchers.Default) { Conversation(all).let { talk -> talk to visible.flatMap(talk::rows) } }
-        if (pages !== this.pages) return  // A newer one is on its way
+        val (talk, list) = withContext(Dispatchers.Default) { Conversation(all).let { talk -> talk to visible.flatMap { talk.rows(it, style) } } }
+        if (pages !== this.pages || style != settings.replyStyle) return  // A newer one is on its way
         conversation = talk
         replies = all
-        rows = list
+        allRows = list
+        this.style = style
+        rows = Conversation.visible(list, folded)
+    }
+
+    fun styleChanged() {
+        if (style == settings.replyStyle) return
+        folded = emptySet()
+        viewModelScope.launch { arrange() }
+    }
+
+    fun toggleFold(target: Reply) {
+        folded = if (target.id in folded) folded - target.id else folded + target.id
+        rows = Conversation.visible(allRows, folded)
     }
 
     fun loadMore() {

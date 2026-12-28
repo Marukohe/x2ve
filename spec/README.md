@@ -39,10 +39,25 @@ Each reply has at most one parent. Pages served to signed-in users may name it (
 2. Otherwise → that user's most recent earlier floor
 3. Not found → no parent
 
-The list is arranged in threads. Replies without a parent are first comments, ordered by floor. Direct and indirect replies follow in tree preorder, with siblings ordered by floor.
-- Indent only one level regardless of depth, joined to the first comment by a line. Every reply shows its own floor number.
-- If the parent is in the thread but is not the first comment, show `→ #N`; tapping it opens the whole conversation.
-- Each page forms its own threads. A reply whose parent is on an earlier page stays on its page as a first comment and shows a one-line quote with the floor number, so nothing is inserted where the user has already read.
+Content that starts by naming several members (`@ann @bob …`, also on separate lines) answers the topic and has no parent, since no one reply stands for that. The site's own editor does the same. Names further into the text do not count.
+
+The settings offer the same seven layouts as the site's. The choice is kept on the device and changes open topics at once. Every reply shows its own floor number.
+
+| Layout | Order | Shows the parent by |
+|---|---|---|
+| Flat | Floor | Nothing |
+| Quoted line | Floor | One line of the parent above the text |
+| Links with preview | Floor | A small `↩ #N` and, below the parent, links to its answers. Tapping one shows that reply in place |
+| Nested box | Threads | One box with all answers below the first comment; `→ #N` if the parent is not the first comment |
+| Tree (default) | Threads | Indentation, at most five levels; `→ #N` below that |
+| Conversation lines | Floor | A colored line beside the avatars; `→ #N` if the reply above on that line is not the parent |
+| Quoted replies | Floor | The parents quoted inside each other, at most three |
+
+- Threads: replies without a parent are first comments, ordered by floor. Direct and indirect replies follow in tree preorder, with siblings ordered by floor.
+- Tree: tapping the line below an avatar folds the answers away and leaves their number to tap.
+- Lines: at most five lanes and six colors. A conversation keeps the lane nearest the avatars that was free at its first reply. When all are taken, the one whose next reply is farthest away pauses, drawn as dots. A reply that nobody answers and that answers nobody gets no line.
+- Tapping `→ #N` or a quote opens the whole conversation.
+- Each page is arranged by itself. A reply whose parent is on an earlier page stays on its page as a first comment and shows a one-line quote with the floor number, so nothing is inserted where the user has already read.
 - When showing only the original poster, list replies flat by floor and quote every parent.
 
 Conversation = the chain of parents back to the origin, plus direct replies to the current floor.

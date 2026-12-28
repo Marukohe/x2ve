@@ -7,9 +7,9 @@ final class ReadingTests: XCTestCase {
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ route: String? = nil) {
+    private func launch(_ route: String? = nil, more: [String] = []) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
-        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)"] + more
         app.launch()
     }
 
@@ -48,7 +48,7 @@ final class ReadingTests: XCTestCase {
     }
 
     func testRepliesAndConversation() {
-        launch("t/1266945")
+        launch("t/1266945", more: ["-replyStyle", "strip"])
         let parent = app.buttons["parent"].firstMatch
         XCTAssertTrue(app.buttons["更多"].waitForExistence(timeout: 20))
         for _ in 0..<30 where !(parent.exists && parent.isHittable) { app.swipeUp() }

@@ -58,7 +58,7 @@ struct RootView: View {
         }
         .onChange(of: isWide, initial: true) { Layout.shared.isWide = isWide; app.layoutChanged(isWide: isWide) }
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle().macSheet(height: 560) }
-        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 270) }
+        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 313) }
         .onChange(of: app.drawerOpen) { _, open in
             guard open else { return }
             Task { await app.syncNodes() }

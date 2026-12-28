@@ -42,11 +42,13 @@ final class Settings {
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     var textScale: Double { didSet { defaults.set(textScale, forKey: "textScale") } }
+    var replyStyle: ReplyStyle { didSet { defaults.set(replyStyle.rawValue, forKey: "replyStyle") } }
     var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics") } }
 
     private init() {
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         textScale = defaults.object(forKey: "textScale") as? Double ?? 1
+        replyStyle = defaults.string(forKey: "replyStyle").flatMap(ReplyStyle.init) ?? .tree
         haptics = defaults.object(forKey: "haptics") as? Bool ?? true
     }
 }

@@ -96,7 +96,7 @@ final class ProseView: UITextView {
         let storage = NSTextStorage()
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
-        container.widthTracksTextView = true
+        container.widthTracksTextView = false  // See layoutSubviews
         storage.addLayoutManager(prose)
         prose.addTextContainer(container)
         super.init(frame: .zero, textContainer: container)
@@ -122,10 +122,17 @@ final class ProseView: UITextView {
     }
 
     func height(for width: CGFloat) -> CGFloat {
-        if let height = prepared?.height(for: width) { return height }
-        let height = ceil(sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        prepared?.setHeight(height, for: width)
-        return height
+        prepared?.measured(for: width) ?? 0
+    }
+
+    /// Left to follow the view, the container sometimes kept the lines of an earlier size, and the last line was not drawn.
+    override func layoutSubviews() {
+        let size = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
+        if textContainer.size != size {
+            textContainer.size = size
+            setNeedsDisplay()
+        }
+        super.layoutSubviews()
     }
 
     /// Tabs around list markers are only for layout; replace them with plain spaces when copying.
@@ -173,8 +180,20 @@ enum Prose {
         private let heights = OSAllocatedUnfairLock(initialState: [CGFloat: CGFloat]())
 
         init(text: NSAttributedString, bars: [Bar]) { self.text = text; self.bars = bars }
-        func height(for width: CGFloat) -> CGFloat? { heights.withLock { $0[width] } }
-        func setHeight(_ height: CGFloat, for width: CGFloat) { heights.withLock { $0[width] = height } }
+
+        @discardableResult
+        func measured(for width: CGFloat) -> CGFloat {
+            if let height = heights.withLock({ $0[width] }) { return height }
+            let storage = NSTextStorage(attributedString: text), manager = NSLayoutManager()
+            let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            manager.addTextContainer(container)
+            storage.addLayoutManager(manager)
+            manager.ensureLayout(for: container)
+            let height = ceil(manager.usedRect(for: container).height)
+            heights.withLock { $0[width] = height }
+            return height
+        }
     }
 
     private final class Key: NSObject {
@@ -201,15 +220,7 @@ enum Prose {
 
     /// Builds and measures a text away from the main thread, before it scrolls in.
     static func prepare(_ source: Source, width: CGFloat) {
-        let result = prepared(source)
-        guard result.height(for: width) == nil else { return }
-        let storage = NSTextStorage(attributedString: result.text), manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        manager.addTextContainer(container)
-        storage.addLayoutManager(manager)
-        manager.ensureLayout(for: container)
-        result.setHeight(ceil(manager.usedRect(for: container).height), for: width)
+        prepared(source).measured(for: width)
     }
 
     static func plain(_ text: String) -> String {

@@ -49,11 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
@@ -70,7 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.marukohe.x2ve.core.Reply
-import com.marukohe.x2ve.core.ThreadRow
 import com.marukohe.x2ve.core.TopicDetail
 import com.marukohe.x2ve.core.V2EXError
 import kotlinx.coroutines.delay
@@ -92,6 +87,7 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
     fun signedIn(action: () -> Unit) { if (account.current == null) app.showsSignIn = true else action() }
 
     LaunchedEffect(account.current, account.blocked) { store.accountChanged() }
+    LaunchedEffect(settings.replyStyle) { store.styleChanged() }
     store.notice?.let { notice -> LaunchedEffect(notice) { view.tick(); delay(2500); store.notice = null } }
 
     Column(Modifier.fillMaxSize().background(Palette.canvas)) {
@@ -127,9 +123,9 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
                         Hairline()
                         ReplyRow(reply, Modifier.padding(vertical = 16.dp), quoted = store.conversation.parent(reply), openThread = { focused = reply }) { selected = reply }
                     }
-                } else itemsIndexed(store.rows, { _, row -> row.reply.id }, { _, row -> row.root == null }) { index, row ->
+                } else itemsIndexed(store.rows, { _, row -> row.reply.id }, { _, row -> row.depth > 0 }) { index, row ->
                     if (index == store.rows.size - 15) LaunchedEffect(store.rows.size) { store.loadMore() }
-                    ThreadRowView(row, side, { focused = row.reply }) { selected = row.reply }
+                    ThreadRowView(row, store.style, side.animateItem(), { focused = row.reply }, { selected = row.reply }) { store.toggleFold(row.reply) }
                 }
                 if (store.moreFailed) item("failed") { Status(tr("Could not load more replies"), retry = store::loadMore) }
                 else if (store.hasMore) item("more") { Loading(24.dp); LaunchedEffect(store.replies.size) { store.loadMore() } }
@@ -254,35 +250,16 @@ private fun Placeholder(modifier: Modifier) {
     }
 }
 
-/** First comments sit at the edge; replies to them are indented one level and joined by a line. */
-@Composable
-private fun ThreadRowView(row: ThreadRow, modifier: Modifier, openThread: () -> Unit, more: () -> Unit) {
-    val isNested = row.root != null
-    val color = Palette.selected
-    Column(modifier) {
-        if (!isNested) Hairline()
-        ReplyRow(row.reply, Modifier.drawBehind {
-            val x = 16.dp.toPx()  // Center line of the first comment's avatar
-            val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
-            if (isNested) {
-                val y = 22.dp.toPx()  // Center line of the indented avatar
-                val radius = 10.dp.toPx()
-                drawPath(Path().apply { moveTo(x, 0f); lineTo(x, y - radius); quadraticTo(x, y, x + radius, y); lineTo(38.dp.toPx(), y) }, color, style = stroke)
-            }
-            if (row.continues) drawLine(color, Offset(x, if (isNested) 0f else 54.dp.toPx()), Offset(x, size.height), stroke.width)
-        }.padding(start = if (isNested) 44.dp else 0.dp, top = if (isNested) 10.dp else 16.dp, bottom = if (row.continues) 10.dp else 18.dp),
-            quoted = row.parent.takeIf { !isNested },
-            // When replying to the first comment, the position already says so; do not repeat it.
-            target = row.parent.takeIf { isNested && it?.id != row.root?.id }, isSmall = isNested, openThread = openThread, more = more)
-    }
-}
-
 /**
  * @param quoted quotes one line of the parent when it is not nearby.
- * @param target shows only the floor number, for a parent in the same thread that is not the first comment.
+ * @param target shows only the floor number, for a parent in the same thread that is not right above.
+ * @param chip names the parent in a small link that shows it in place; [answers] does the same for the replies to this one.
+ * @param ancestors the parent, its parent and so on, quoted inside each other.
+ * @param hidden how many answers are folded away.
  */
 @Composable
-fun ReplyRow(reply: Reply, modifier: Modifier = Modifier, quoted: Reply? = null, target: Reply? = null, isSmall: Boolean = false, openThread: () -> Unit = {}, more: (() -> Unit)? = null) {
+fun ReplyRow(reply: Reply, modifier: Modifier = Modifier, quoted: Reply? = null, target: Reply? = null, chip: Reply? = null, answers: List<Reply> = emptyList(),
+             ancestors: List<Reply> = emptyList(), hidden: Int = 0, unfold: () -> Unit = {}, isSmall: Boolean = false, openThread: () -> Unit = {}, more: (() -> Unit)? = null) {
     Row(modifier, Arrangement.spacedBy(if (isSmall) 10.dp else 12.dp)) {
         MemberButton(reply.author, reply.avatar) { Avatar(reply.avatar, if (isSmall) 24.dp else 32.dp) }
         Column(Modifier.weight(1f)) {
@@ -297,6 +274,7 @@ fun ReplyRow(reply: Reply, modifier: Modifier = Modifier, quoted: Reply? = null,
                         Text("→ #${target.floor}", Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = openThread).semantics { contentDescription = label }.padding(vertical = 4.dp),
                             color = Palette.accent, maxLines = 1, softWrap = false, style = font(12))
                     }
+                    if (chip != null) ReplyChip(chip, isParent = true)
                     Text(reply.date?.ago.orEmpty(), color = Palette.soft, maxLines = 1, softWrap = false, style = font(12))
                 }
                 if (reply.thanks > 0) {
@@ -318,7 +296,13 @@ fun ReplyRow(reply: Reply, modifier: Modifier = Modifier, quoted: Reply? = null,
             }
             if (quoted != null) Text(quote(quoted), Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.subtle)
                 .clickable(role = Role.Button, onClick = openThread).padding(horizontal = 11.dp, vertical = 9.dp), color = Palette.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(13))
+            if (ancestors.isNotEmpty()) ReplyQuote(ancestors, Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = openThread))
             RichContent(reply.content, 16, Modifier.padding(top = 6.dp))
+            if (answers.isNotEmpty()) ReplyAnswers(answers, Modifier.padding(top = 9.dp))
+            if (hidden > 0) Row(Modifier.padding(top = 2.dp).clip(CircleShape).clickable(role = Role.Button, onClick = unfold).padding(vertical = 8.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+                Text(tr("%s replies", hidden), color = Palette.accent, style = font(13))
+                Symbol("chevron_right", 16, Palette.accent, modifier = Modifier.rotate(90f))
+            }
         }
     }
 }

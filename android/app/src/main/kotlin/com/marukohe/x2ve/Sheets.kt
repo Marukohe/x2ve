@@ -123,12 +123,19 @@ fun SettingsSheet(close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     var cleared by remember { mutableStateOf(false) }
+    var showsStyles by remember { mutableStateOf(false) }
     Sheet(tr("Settings"), close) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
             Choice(tr("Appearance")) { Pills(Appearance.entries.map { it.title to it }, settings.appearance) { settings.appearance = it } }
             Choice(tr("Language")) { Pills(Language.entries.map { it.title to it }, settings.language) { settings.language = it } }
             Choice(tr("Text size")) { Pills(TextSize.entries.map { it.title to it }, settings.textSize) { settings.textSize = it } }
             Column(Modifier.clip(cardShape).background(Palette.card)) {
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { showsStyles = true }.heightIn(min = 54.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Reply layout"), Modifier.weight(1f), color = Palette.ink, style = font(16))
+                    Text(settings.replyStyle.title, color = Palette.soft, style = font(15))
+                    Symbol("chevron_right", 20, Palette.soft)
+                }
+                Hairline(Modifier.padding(start = 16.dp))
                 Row(Modifier.fillMaxWidth().toggleable(settings.haptics, role = Role.Switch) { settings.haptics = it }.heightIn(min = 54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Haptics"), Modifier.weight(1f), color = Palette.ink, style = font(16))
                     Switch(settings.haptics, null, colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Color.White,
@@ -149,6 +156,7 @@ fun SettingsSheet(close: () -> Unit) {
             }
         }
     }
+    if (showsStyles) ReplyStyleSheet { showsStyles = false }
 }
 
 @Composable
