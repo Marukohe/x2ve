@@ -184,11 +184,13 @@ enum Prose {
         @discardableResult
         func measured(for width: CGFloat) -> CGFloat {
             if let height = heights.withLock({ $0[width] }) { return height }
-            let storage = NSTextStorage(attributedString: text), manager = NSLayoutManager()
+            let storage = NSTextStorage(), manager = NSLayoutManager()
             let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
             container.lineFragmentPadding = 0
             manager.addTextContainer(container)
             storage.addLayoutManager(manager)
+            // Only now, as in the view: put in earlier, a heading that ends in "？" gets a lower line than on screen.
+            storage.setAttributedString(text)
             manager.ensureLayout(for: container)
             let height = ceil(manager.usedRect(for: container).height)
             heights.withLock { $0[width] = height }
