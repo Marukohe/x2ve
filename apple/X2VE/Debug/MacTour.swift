@@ -15,6 +15,7 @@ struct MacTour {
     let app: AppModel
 
     func run() async {
+        if ProcessInfo.processInfo.environment["X2VE_TOUR"] == "update" { return await update() }
         let topics = (try? await V2EXClient.shared.topics(.tab(.hot), page: 1).topics) ?? []
         await wait(4)
         if Self.isSmall {
@@ -64,6 +65,21 @@ struct MacTour {
         shot("6-signin")
         app.showsSignIn = false
         exit(0)
+    }
+
+    /// Updates from the release described at X2VE_UPDATES. Succeeds by quitting, with the new version open.
+    private func update() async {
+        await wait(3)
+        let updates = Updates.shared
+        updates.isShown = true
+        await updates.check()
+        await wait(2)
+        shot("10-update")
+        if case .available(let release) = updates.state { await updates.install(release) }
+        await wait(1)
+        shot("11-update-failed")
+        print("STATE \(updates.state)")
+        exit(1)
     }
 
     private func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

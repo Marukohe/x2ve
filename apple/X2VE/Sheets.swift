@@ -114,6 +114,7 @@ struct SettingsSheet: View {
     private let account = AccountModel.shared
     @State private var cleared = false
     @State private var choosesReplyStyle = false
+    @State private var showsUpdate = false
 
     var body: some View {
         @Bindable var settings = Settings.shared
@@ -166,6 +167,24 @@ struct SettingsSheet: View {
                         .buttonStyle(.plain)
                     }
                     .cardSurface()
+
+                    #if targetEnvironment(macCatalyst)
+                    Button {
+                        showsUpdate = true
+                        Task { await Updates.shared.check() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(tr("Check for updates"))
+                            Spacer()
+                            if case .available(let release) = Updates.shared.state { Text(tr("x2ve \(release.version) is available")).foregroundStyle(Color.brand) }
+                            else { Text(Updates.shared.current).foregroundStyle(Color.soft) }
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 42).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cardSurface()
+                    .sheet(isPresented: $showsUpdate) { UpdateSheet().sheetStyle().macSheet(height: 340) }
+                    #endif
 
                     if !account.blocked.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {

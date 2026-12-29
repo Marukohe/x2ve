@@ -16,19 +16,19 @@
             productRefGroup = B00000000000000000000004;
             projectDirPath = "";
             projectRoot = "";
-            targets = (B00000000000000000000005, B00000000000000000000105);
+            targets = (B00000000000000000000005, C00000000000000000000005, B00000000000000000000105);
         };
-        B00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000006, B00000000000000000000106, B00000000000000000000025, B00000000000000000000004); sourceTree = "<group>"; };
-        B00000000000000000000004 = {isa = PBXGroup; children = (B00000000000000000000008, B00000000000000000000108); name = Products; sourceTree = "<group>"; };
+        B00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000006, C00000000000000000000006, B00000000000000000000106, C00000000000000000000007, B00000000000000000000025, B00000000000000000000004); sourceTree = "<group>"; };
+        B00000000000000000000004 = {isa = PBXGroup; children = (B00000000000000000000008, C00000000000000000000008, B00000000000000000000108); name = Products; sourceTree = "<group>"; };
         B00000000000000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = X2VE; sourceTree = "<group>"; };
         B00000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = x2ve.app; sourceTree = BUILT_PRODUCTS_DIR; };
         B00000000000000000000025 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = X2VE.xcconfig; sourceTree = SOURCE_ROOT; };
         B00000000000000000000005 = {
             isa = PBXNativeTarget;
             buildConfigurationList = B00000000000000000000009;
-            buildPhases = (B0000000000000000000000A, B0000000000000000000000B, B0000000000000000000000C);
+            buildPhases = (B0000000000000000000000A, B0000000000000000000000B, B0000000000000000000000C, C0000000000000000000000E);
             buildRules = ();
-            dependencies = ();
+            dependencies = (C0000000000000000000000F);
             fileSystemSynchronizedGroups = (B00000000000000000000006);
             name = X2VE;
             packageProductDependencies = (B00000000000000000000013);
@@ -36,6 +36,33 @@
             productReference = B00000000000000000000008;
             productType = "com.apple.product-type.application";
         };
+        /* The Mac app's updater: a macOS service, built and embedded for Mac Catalyst only */
+        C00000000000000000000005 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = C00000000000000000000009;
+            buildPhases = (C0000000000000000000000A, C0000000000000000000000B);
+            buildRules = ();
+            dependencies = ();
+            fileSystemSynchronizedGroups = (C00000000000000000000006);
+            name = Updater;
+            productName = Updater;
+            productReference = C00000000000000000000008;
+            productType = "com.apple.product-type.xpc-service";
+        };
+        C00000000000000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (C00000000000000000000012); path = Updater; sourceTree = "<group>"; };
+        C00000000000000000000012 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist); target = C00000000000000000000005; };
+        C00000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = X2VE/UpdaterProtocol.swift; sourceTree = SOURCE_ROOT; };
+        C00000000000000000000008 = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; path = Updater.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+        C0000000000000000000000A = {isa = PBXSourcesBuildPhase; files = (C0000000000000000000000C); };
+        C0000000000000000000000B = {isa = PBXFrameworksBuildPhase; files = (); };
+        C0000000000000000000000C = {isa = PBXBuildFile; fileRef = C00000000000000000000007; };
+        C0000000000000000000000D = {isa = PBXBuildFile; fileRef = C00000000000000000000008; platformFilters = (maccatalyst); settings = {ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+        C0000000000000000000000E = {isa = PBXCopyFilesBuildPhase; dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices"; dstSubfolderSpec = 16; files = (C0000000000000000000000D); };
+        C0000000000000000000000F = {isa = PBXTargetDependency; platformFilters = (maccatalyst); target = C00000000000000000000005; targetProxy = C00000000000000000000010; };
+        C00000000000000000000010 = {isa = PBXContainerItemProxy; containerPortal = B00000000000000000000001; proxyType = 1; remoteGlobalIDString = C00000000000000000000005; remoteInfo = Updater; };
+        C00000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (C00000000000000000000023, C00000000000000000000024); defaultConfigurationName = Release; };
+        C00000000000000000000023 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.marukohe.x2ve$(ID_SUFFIX).updater"; PRODUCT_NAME = Updater; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Updater/Info.plist; SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; CODE_SIGN_STYLE = Automatic; }; name = Debug; };
+        C00000000000000000000024 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "com.marukohe.x2ve$(ID_SUFFIX).updater"; PRODUCT_NAME = Updater; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Updater/Info.plist; SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; CODE_SIGN_STYLE = Automatic; }; name = Release; };
         B00000000000000000000106 = {isa = PBXFileSystemSynchronizedRootGroup; path = X2VEUITests; sourceTree = "<group>"; };
         B00000000000000000000108 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = X2VEUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
         B00000000000000000000105 = {

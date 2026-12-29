@@ -309,4 +309,10 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(try PageParser.preview("<p>a</p>\n<ul><li>b</li></ul>").count, 2)
         XCTAssertThrowsError(try PageParser.preview("<span class=\"gray\">Too long</span>")) { XCTAssertEqual($0 as? V2EXError, .rejected("Too long")) }
     }
+
+    func testReleaseNotes() throws {
+        let page = "<ul><li>Menu</li></ul><div class=\"markdown-body my-3\"><ul>\n<li>First <code>change</code></li>\n<li>Second</li></ul><table><tr><td>x</td></tr></table></div>"
+        XCTAssertEqual(try PageParser.releaseNotes(page), ["First change", "Second"])
+        XCTAssertEqual(try PageParser.releaseNotes("<p>Other page</p>"), [])
+    }
 }

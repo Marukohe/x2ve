@@ -15,7 +15,7 @@ An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Andr
 
 ## Download
 
-[Releases](https://github.com/Marukohe/x2ve/releases) have a disk image for Macs with macOS 14 or later, both Apple silicon and Intel, and a package for Android 8 or later. For iPhone and iPad, build the app yourself for now.
+[Releases](https://github.com/Marukohe/x2ve/releases) have a disk image for Macs with macOS 14 or later, both Apple silicon and Intel, and a package for Android 8 or later. The Mac app looks for new versions once a day and installs them when you agree. For iPhone and iPad, build the app yourself for now.
 
 ## Build
 
@@ -29,7 +29,7 @@ Each folder's README has the details.
 
 ## Privacy
 
-The app talks to V2EX directly. Your password is sent only to V2EX and is not stored; the session stays on your device.
+The app talks to V2EX directly, and the Mac app also asks GitHub for new versions. Your password is sent only to V2EX and is not stored; the session stays on your device.
 
 ## License
 

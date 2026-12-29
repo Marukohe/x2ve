@@ -31,6 +31,15 @@ struct X2VEApp: App {
 
     @CommandsBuilder
     private var menus: some Commands {
+        #if targetEnvironment(macCatalyst)
+        CommandGroup(after: .appInfo) {
+            Button(tr("Check for updates")) {
+                app.showsSettings = false
+                Updates.shared.isShown = true
+                Task { await Updates.shared.check() }
+            }
+        }
+        #endif
         CommandGroup(replacing: .appSettings) {
             Button(tr("Settings")) { app.showsSettings = true }.keyboardShortcut(",")
         }
@@ -63,7 +72,7 @@ struct RootView: View {
         }
         .onChange(of: isWide, initial: true) { Layout.shared.isWide = isWide; app.layoutChanged(isWide: isWide) }
         .sheet(isPresented: $app.showsNodes) { NodesSheet().environment(app).sheetStyle().macSheet(height: 560) }
-        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 313) }
+        .sheet(isPresented: $app.showsSettings) { SettingsSheet().sheetStyle().macSheet(height: 377) }
         .onChange(of: app.drawerOpen) { _, open in
             guard open else { return }
             Task { await app.syncNodes() }
@@ -76,6 +85,15 @@ struct RootView: View {
         .task {
             await WarmUp.run(app)
         }
+        #if targetEnvironment(macCatalyst)
+        .sheet(isPresented: Binding { Updates.shared.isShown } set: { Updates.shared.isShown = $0 }) { UpdateSheet().sheetStyle().macSheet(height: 340) }
+        .task {
+            #if DEBUG
+            if MacTour.isOn { return }
+            #endif
+            await Updates.shared.checkDaily()
+        }
+        #endif
         .task(id: AccountModel.shared.account?.username) { await app.syncNodes(force: true) }
         .alert(tr("That did not work"), isPresented: Binding { app.nodeProblem != nil && !app.showsNodes } set: { if !$0 { app.nodeProblem = nil } }) {
             Button(tr("OK")) {}
