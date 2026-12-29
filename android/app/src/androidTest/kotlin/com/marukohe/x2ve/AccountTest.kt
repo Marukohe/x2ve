@@ -356,6 +356,20 @@ class AccountTest {
         shot("layout-preview")
     }
 
+    /** New installations start with the nested box; updates change nothing. */
+    @Test fun defaultLayout() {
+        val preferences = instrumentation.targetContext.getSharedPreferences("test", Context.MODE_PRIVATE)
+        fun style(vararg data: Pair<String, String>): ReplyStyle {
+            preferences.edit().clear().apply { data.forEach { putString(it.first, it.second) } }.commit()
+            Settings(preferences)
+            preferences.edit().putString("read", "[100]").commit()
+            return Settings(preferences).replyStyle  // As after a restart
+        }
+        assertEquals(ReplyStyle.Nested, style())
+        assertEquals(ReplyStyle.Tree, style("read" to "[1]"))
+        assertEquals(ReplyStyle.Chips, style("replyStyle" to "Chips"))
+    }
+
     @Test fun choosingLayout() {
         launch()
         tap("打开侧栏")

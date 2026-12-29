@@ -20,7 +20,7 @@ final class AccountTests: XCTestCase {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
         // Empty values hide what earlier tests saved.
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
-                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", ""]
+                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", "", "-replyStyle", "tree"]
         app.launch()
     }
 

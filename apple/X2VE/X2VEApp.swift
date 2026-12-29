@@ -3,7 +3,12 @@ import X2VEKit
 
 @main
 struct X2VEApp: App {
-    @State private var app = AppModel()
+    @State private var app: AppModel
+
+    init() {
+        _ = Settings.shared  // Tells a new installation by its lack of data, so it has to come first
+        _app = State(initialValue: AppModel())
+    }
 
     var body: some Scene {
         WindowGroup {

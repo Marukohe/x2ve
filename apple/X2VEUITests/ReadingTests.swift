@@ -9,7 +9,7 @@ final class ReadingTests: XCTestCase {
 
     private func launch(_ route: String? = nil, more: [String] = []) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
-        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)"] + more
+        app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)"] + (more.contains("-replyStyle") ? [] : ["-replyStyle", "tree"]) + more
         app.launch()
     }
 

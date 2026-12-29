@@ -82,6 +82,8 @@ final class ReplyLayoutTests: XCTestCase {
         XCTAssertTrue(app.buttons["引用楼层"].waitForExistence(timeout: 5))
         sleep(1)
         shot("layout-choices")
+        app.buttons["引用楼层"].tap()
+        XCTAssertTrue(app.buttons["引用楼层"].isSelected)
         app.buttons["楼中楼"].tap()
         XCTAssertTrue(app.buttons["楼中楼"].isSelected)
         app.buttons.matching(identifier: "关闭").allElementsBoundByIndex.last!.tap()

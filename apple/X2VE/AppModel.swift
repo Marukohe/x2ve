@@ -48,8 +48,13 @@ final class Settings {
     private init() {
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         textScale = defaults.object(forKey: "textScale") as? Double ?? 1
-        replyStyle = defaults.string(forKey: "replyStyle").flatMap(ReplyStyle.init) ?? .tree
+        let saved = defaults.string(forKey: "replyStyle").flatMap(ReplyStyle.init)
+        // The default used to be the tree. Whoever has opened a topic before has data here and keeps it.
+        let data = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        let style = saved ?? (data.isEmpty ? .nested : .tree)
+        replyStyle = style
         haptics = defaults.object(forKey: "haptics") as? Bool ?? true
+        if saved == nil { defaults.set(style.rawValue, forKey: "replyStyle") }
     }
 }
 

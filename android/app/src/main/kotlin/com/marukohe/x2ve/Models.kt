@@ -77,7 +77,9 @@ class Settings(private val preferences: SharedPreferences) {
         get() = hapticsState.value
         set(value) { hapticsState.value = value; preferences.edit().putBoolean("haptics", value).apply() }
 
-    private val replyStyleState = mutableStateOf(saved("replyStyle", ReplyStyle.Tree))
+    // The default used to be the tree. Whoever has opened a topic before has data here and keeps it.
+    private val replyStyleState = mutableStateOf(saved("replyStyle", if (preferences.all.isEmpty()) ReplyStyle.Nested else ReplyStyle.Tree))
+    init { if (!preferences.contains("replyStyle")) save("replyStyle", replyStyleState.value.name) }
     var replyStyle: ReplyStyle
         get() = replyStyleState.value
         set(value) { replyStyleState.value = value; save("replyStyle", value.name) }

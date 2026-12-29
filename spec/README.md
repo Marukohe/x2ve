@@ -41,15 +41,15 @@ Each reply has at most one parent. Pages served to signed-in users may name it (
 
 Content that starts by naming several members (`@ann @bob …`, also on separate lines) answers the topic and has no parent, since no one reply stands for that. The site's own editor does the same. Names further into the text do not count.
 
-The settings offer the same seven layouts as the site's. The choice is kept on the device and changes open topics at once. Every reply shows its own floor number.
+The settings offer the same seven layouts as the site's. The choice is kept on the device and changes open topics at once. The tree was the default up to 0.2.0: an installation that already has data and no saved choice keeps the tree. Every reply shows its own floor number.
 
 | Layout | Order | Shows the parent by |
 |---|---|---|
 | Flat | Floor | Nothing |
 | Quoted line | Floor | One line of the parent above the text |
 | Links with preview | Floor | A small `↩ #N` and, below the parent, links to its answers. Tapping one shows that reply in place |
-| Nested box | Threads | One box with all answers below the first comment; `→ #N` if the parent is not the first comment |
-| Tree (default) | Threads | Indentation, at most five levels; `→ #N` below that |
+| Nested box (default) | Threads | One box with all answers below the first comment; `→ #N` if the parent is not the first comment |
+| Tree | Threads | Indentation, at most five levels; `→ #N` below that |
 | Conversation lines | Floor | A colored line beside the avatars; `→ #N` if the reply above on that line is not the parent |
 | Quoted replies | Floor | The parents quoted inside each other, at most three |
 
