@@ -186,6 +186,13 @@ public struct V2EXClient: Sendable {
         return after
     }
 
+    public static let dailyPath = "/mission/daily"
+
+    /// Reads the reward from the site's page as a web view got it. nil if this is some other page, such as a human check.
+    public static func dailyReward(in html: String) -> DailyReward? {
+        html.contains("/signout") ? try? PageParser.daily(html) : nil
+    }
+
     public func report(topic id: Int) async throws {
         guard let action = PageParser.action("report", topic: id, in: try await signedInPage("/t/\(id)")) else { throw V2EXError.unreadable }
         _ = try await load(action)

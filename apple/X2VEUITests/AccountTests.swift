@@ -483,6 +483,31 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(sent[1].contains(#""title": "Hello""#), String(sent[1]))
     }
 
+    /// Cloudflare may guard the page of the daily reward. The check is the user's; the rest goes on by itself.
+    func testDailyRewardBehindHumanCheck() async throws {
+        let screen = XCUIScreen.main.screenshot().image.size
+        if min(screen.width, screen.height) >= 700 { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        launch("drawer")
+        tap("登录")
+        signIn()
+        waitForSheetToClose()
+        _ = try await get("/guard")
+        tap("账号")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '每日签到'")).firstMatch.tap()
+        let check = app.webViews.links["I am human"]
+        XCTAssertTrue(check.waitForExistence(timeout: 15))
+        sleep(1)
+        shot("daily-check")
+        check.tap()
+        see("+12 铜币")
+        see("1 银币 · 62 铜币")
+        sleep(1)
+        shot("daily-checked")
+        let log = try await get("/log")
+        XCTAssertEqual(log.components(separatedBy: "/mission/daily/redeem").count, 2, log)
+    }
+
     func testDailyRewardAndFavoriteNodes() async throws {
         // On an iPad the sidebar is only in view while it lies on its side.
         let screen = XCUIScreen.main.screenshot().image.size

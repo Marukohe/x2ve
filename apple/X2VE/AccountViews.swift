@@ -9,6 +9,7 @@ struct AccountSheet: View {
     /// Coins collected just now.
     @State private var gained = 0
     @State private var isClaiming = false
+    @State private var showsCheck = false
     @State private var problem: String?
 
     var body: some View {
@@ -41,6 +42,14 @@ struct AccountSheet: View {
             Spacer(minLength: 0)
         }
         .task { daily = try? await V2EXClient.shared.daily() }
+        .sheet(isPresented: $showsCheck) {
+            DailyCheckSheet { result in
+                switch result {
+                case .collected(let reward, let coins): daily = reward; gained = coins; Haptics.light()
+                case .failed(let message): problem = message
+                }
+            }
+        }
         .alert(tr("That did not work"), isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
             Button(tr("OK")) {}
         } message: { Text(problem ?? "") }
@@ -67,6 +76,7 @@ struct AccountSheet: View {
                 if let before, let total = after.balance?.total { gained = max(0, total - before) }
                 daily = after
                 Haptics.light()
+            } catch V2EXError.challenged { showsCheck = true
             } catch { problem = error.localizedDescription }
         }
     }

@@ -47,6 +47,7 @@ fun AccountSheet(close: () -> Unit) {
     /** Coins collected just now. */
     var gained by remember { mutableIntStateOf(0) }
     var isClaiming by remember { mutableStateOf(false) }
+    var showsCheck by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { daily = try { client.daily() } catch (_: V2EXError) { null } }
     fun claim() {
@@ -60,6 +61,7 @@ fun AccountSheet(close: () -> Unit) {
                 if (before != null && total != null) gained = maxOf(0, total - before)
                 daily = after
                 view.tick()
+            } catch (_: V2EXError.Challenged) { showsCheck = true
             } catch (error: V2EXError) { problem = error.text } finally { isClaiming = false }
         }
     }
@@ -72,6 +74,12 @@ fun AccountSheet(close: () -> Unit) {
         else -> state.days?.let { tr("%s days in a row", it) } ?: tr("Collected")
     }
     problem?.let { Problem(it) { problem = null } }
+    if (showsCheck) DailyCheckSheet({ showsCheck = false }) { result ->
+        when (result) {
+            is DailyCheckModel.Result.Collected -> { daily = result.reward; gained = result.gained; view.tick() }
+            is DailyCheckModel.Result.Failed -> problem = result.error.text
+        }
+    }
     Sheet(tr("Account"), close) { sheet ->
         fun go(route: Route) = sheet.close { app.show(route) }
         Column(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp).clip(cardShape).clickable(onClickLabel = tr("%s's page", user.username), role = Role.Button) {

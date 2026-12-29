@@ -43,6 +43,9 @@ class SavedCookies(private val storage: Storage) : CookieJar {
         saveFromResponse(url, line.split(';').mapNotNull { Cookie.parse(url, "${it.trim()}; Path=/") })
     }
 
+    /** The session for a web view, one "a=1" each. */
+    fun export(address: String): List<String> = loadForRequest(address.toHttpUrl()).map { "${it.name}=${it.value}" }
+
     @Synchronized
     fun clear() { entries.clear(); save() }
 

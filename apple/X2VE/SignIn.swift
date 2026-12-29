@@ -63,7 +63,7 @@ final class SignInModel: NSObject, WKNavigationDelegate, WKScriptMessageHandler 
 
     private static let world = WKContentWorld.defaultClient
     /// Kept between visits, so files are cached and a passed human check is remembered like in any browser.
-    private static let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "6B0E6C0B-6B57-4C55-9B0A-0C2F3D1E7A10")!)
+    static let store = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "6B0E6C0B-6B57-4C55-9B0A-0C2F3D1E7A10")!)
 
     private override init() {
         let config = WKWebViewConfiguration()
@@ -96,7 +96,7 @@ final class SignInModel: NSObject, WKNavigationDelegate, WKScriptMessageHandler 
     }
 
     /// The session lives in the app, not in this browser. Only Cloudflare's own cookies stay.
-    private static func forgetSession() async {
+    static func forgetSession() async {
         for cookie in await store.httpCookieStore.allCookies() where !["cf_clearance", "__cf_bm"].contains(cookie.name) {
             await store.httpCookieStore.deleteCookie(cookie)
         }
@@ -213,7 +213,7 @@ final class SignInModel: NSObject, WKNavigationDelegate, WKScriptMessageHandler 
 
     // MARK: Navigation
 
-    private static func isSite(_ url: URL) -> Bool {
+    static func isSite(_ url: URL) -> Bool {
         if let origin = URL(string: V2EXClient.origin), url.host() == origin.host(), url.scheme == origin.scheme { return true }
         let host = url.host() ?? ""
         return url.scheme == "https" && (host == "v2ex.com" || host.hasSuffix(".v2ex.com"))
@@ -431,7 +431,7 @@ private extension View {
 }
 
 /// Takes the page out of the window, where it may have been prepared.
-private struct PageView: UIViewRepresentable {
+struct PageView: UIViewRepresentable {
     let web: WKWebView
 
     func makeUIView(context: Context) -> UIView {
@@ -445,7 +445,7 @@ private struct PageView: UIViewRepresentable {
 }
 
 /// Fits the form, and gives the site's own page all the room there is.
-private struct SignInSize: ViewModifier {
+struct SignInSize: ViewModifier {
     let height: CGFloat?
 
     func body(content: Content) -> some View {

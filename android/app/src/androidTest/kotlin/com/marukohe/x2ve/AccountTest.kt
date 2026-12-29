@@ -265,6 +265,27 @@ class AccountTest {
         gone("Spam topic")
     }
 
+    /** Cloudflare may guard the page of the daily reward. The check is the user's; the rest goes on by itself. */
+    @Test fun dailyRewardBehindHumanCheck() {
+        launch()
+        tap("打开侧栏")
+        tap("登录")
+        signIn()
+        gone("用户名")
+        get("/guard")
+        tap("账号, 2 条未读")
+        tap("每日签到")
+        see("验证通过后会自动完成签到")
+        Thread.sleep(3000)
+        shot("daily-check")
+        // The link is right below the sheet's note; web pages are out of reach for the usual matchers.
+        val note = rule.onNode(hasText("验证通过后会自动完成签到", substring = true)).fetchSemanticsNode()
+        val y = note.positionOnScreen.y + note.size.height + 40 * instrumentation.targetContext.resources.displayMetrics.density
+        instrumentation.uiAutomation.executeShellCommand("input tap ${note.positionOnScreen.x.toInt() + 60} ${y.toInt()}").close()
+        see("+12 铜币"); see("1 银币 · 62 铜币"); shot("daily-checked")
+        assertEquals(1, get("/log").lines().count { "/mission/daily/redeem" in it })
+    }
+
     @Test fun dailyRewardAndFavoriteNodes() {
         launch()
         see("Mock topic")

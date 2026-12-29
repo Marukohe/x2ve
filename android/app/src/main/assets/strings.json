@@ -638,6 +638,10 @@
     "zh-Hans": "V2EX 要求真人验证，这里无法完成。过一会儿再试，或改用浏览器",
     "zh-Hant": "V2EX 要求真人驗證，這裡無法完成。過一會兒再試，或改用瀏覽器"
   },
+  "V2EX wants to check that you are human. After that, the reward is collected by itself.": {
+    "zh-Hans": "V2EX 要求真人验证。验证通过后会自动完成签到。",
+    "zh-Hant": "V2EX 要求真人驗證。驗證通過後會自動完成簽到。"
+  },
   "View conversation": {
     "zh-Hans": "查看对话",
     "zh-Hant": "查看對話"

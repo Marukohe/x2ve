@@ -169,7 +169,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
-        if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; return self.send("ok")
+        if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; S["guard"] = False; return self.send("ok")
+        if path == "/guard": S["guard"] = True; return self.send("ok")
         if path == "/_captcha": return self.send(png(), kind="image/png")
         if path == "/signin/human": S["check"] = False; return self.redirect("/signin")
         if path == "/log": return self.send(open(LOG).read())
@@ -187,8 +188,12 @@ class Handler(BaseHTTPRequestHandler):
             name, _, part = path.removeprefix("/member/").partition("/")
             return self.send(page(me, member(name, part)))
         if path.startswith("/go/") and path[4:] in NODES: return self.send(page(me, node(path[4:])))
+        if path.endswith((".png", ".ico")): return self.send("", 404)  # A web view asks for pictures too
         if not me: return self.redirect("/signin")
         if path == "/my/nodes": return self.send(page(me, my_nodes()))
+        if path == "/mission/daily" and "human" in query: return self.redirect(path, [("Set-Cookie", "cf_clearance=ok; Path=/")])
+        if path == "/mission/daily" and S.get("guard") and "cf_clearance=ok" not in self.headers.get("Cookie", ""):  # As Cloudflare does
+            return self.send('<a href="/mission/daily?human=1" style="font-size: 40px">I am human</a>', 403, [("cf-mitigated", "challenge")])
         if path == "/mission/daily": return self.send(page(me, daily()))
         if path == "/t/8": return self.send(page(me, topic(8, me)))
         if path == "/write": return self.send(page(me, compose()))

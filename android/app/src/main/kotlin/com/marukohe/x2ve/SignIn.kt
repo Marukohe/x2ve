@@ -83,6 +83,23 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.coroutines.resume
 
+/** The session lives in the app, not in the web view. Only Cloudflare's own cookies stay there. */
+fun forgetSession() {
+    val cookies = CookieManager.getInstance()
+    for (host in client.hosts) for (part in cookies.getCookie(host).orEmpty().split(';')) {
+        val name = part.substringBefore('=').trim()
+        if (name.isEmpty() || name in setOf("cf_clearance", "__cf_bm")) continue
+        cookies.setCookie(host, "$name=; Max-Age=0; Path=/")
+        cookies.setCookie(host, "$name=; Max-Age=0; Path=/; Domain=v2ex.com")
+    }
+}
+
+fun isSite(url: String): Boolean {
+    if (client.hosts.any { url.startsWith("$it/") }) return true
+    val uri = url.toUri()
+    return uri.scheme == "https" && uri.host.orEmpty().let { it == "v2ex.com" || it.endsWith(".v2ex.com") }
+}
+
 /**
  * Runs V2EX's own sign-in page behind a native form. The page is shown only when it needs something the form
  * cannot do, such as Cloudflare's human check, which is always left to the user.
@@ -147,16 +164,6 @@ class SignInModel private constructor(private val context: MutableContextWrapper
     }
 
     fun retry() { if (landing != null) scope.launch { finish() } else load() }
-
-    /** The session lives in the app, not in this browser. Only Cloudflare's own cookies stay. */
-    private fun forgetSession() {
-        for (host in client.hosts) for (part in cookies.getCookie(host).orEmpty().split(';')) {
-            val name = part.substringBefore('=').trim()
-            if (name.isEmpty() || name in setOf("cf_clearance", "__cf_bm")) continue
-            cookies.setCookie(host, "$name=; Max-Age=0; Path=/")
-            cookies.setCookie(host, "$name=; Max-Age=0; Path=/; Domain=v2ex.com")
-        }
-    }
 
     fun showPage(asked: Boolean = false) { if (asked) prefersPage = true; step = Step.Page }
 
@@ -284,12 +291,6 @@ class SignInModel private constructor(private val context: MutableContextWrapper
     }
 
     // Navigation
-
-    private fun isSite(url: String): Boolean {
-        if (client.hosts.any { url.startsWith("$it/") }) return true
-        val uri = url.toUri()
-        return uri.scheme == "https" && uri.host.orEmpty().let { it == "v2ex.com" || it.endsWith(".v2ex.com") }
-    }
 
     private fun isStep(url: String) = listOf("/signin", "/2fa", "/forgot", "/reset").any { url.toUri().path.orEmpty().startsWith(it) }
 

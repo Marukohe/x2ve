@@ -12,7 +12,7 @@ data class Balance(val gold: Int, val silver: Int, val bronze: Int) {
  * @param claim the address that collects the reward; null once it has been collected today.
  * @param days days in a row, if the page says so.
  */
-data class DailyReward(internal val claim: String?, val days: Int?, val balance: Balance?) {
+data class DailyReward(val claim: String?, val days: Int?, val balance: Balance?) {
     val isClaimed get() = claim == null
 }
 

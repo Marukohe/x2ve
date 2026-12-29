@@ -3671,6 +3671,29 @@
         }
       }
     },
+    "V2EX wants to check that you are human. After that, the reward is collected by itself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2EX wants to check that you are human. After that, the reward is collected by itself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2EX 要求真人验证。验证通过后会自动完成签到。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2EX 要求真人驗證。驗證通過後會自動完成簽到。"
+          }
+        }
+      }
+    },
     "View conversation": {
       "extractionState": "manual",
       "localizations": {

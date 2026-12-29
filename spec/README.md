@@ -70,6 +70,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - Send the password only to V2EX, and never store or log it.
 - When the page leaves `/signin`, `/2fa` and `/forgot`, copy its cookies to the app.
 - Cloudflare may show a human check before the sign-in page. Leave it to the user. If any other request gets one (`cf-mitigated: challenge`), say so; never try to get around it.
+- The page of the daily reward is often guarded like this. When the user asks for the reward and gets a check, show `/mission/daily` itself in the web view used for signing in, with the session's cookies while it is open. Once they have passed, follow the page's button for them, once; then read the result, close the page and delete the cookies again. If the button's token was too old, the site leads home: go back to the page and leave its button to the user.
 - A page is signed in if it contains `/signout`. The session may belong to `www` or `edge.v2ex.com`; try both and keep the one that works.
 - Actions take a one-time token. Get it from `/poll_once` or from the page right before acting:
 

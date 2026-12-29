@@ -147,7 +147,11 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         return PageParser.nodeAction("unfavorite", signedInPage("/go/${node.name}")) != null
     }
 
-    suspend fun daily(): DailyReward = parse(signedInPage("/mission/daily"), PageParser::daily)
+    /** Reads the reward from the site's page as a web view got it. Null if this is some other page, such as a human check. */
+    fun dailyReward(html: String): DailyReward? =
+        if ("/signout" in html) try { PageParser.daily(html) } catch (_: V2EXError) { null } else null
+
+    suspend fun daily(): DailyReward = parse(signedInPage(DAILY), PageParser::daily)
 
     /** Collects today's coins, unless that was already done elsewhere. */
     suspend fun claimDaily(): DailyReward {
@@ -287,6 +291,7 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         /** Limits of the site's own page, which counts UTF-16 units. */
         const val TITLE_LIMIT = 120
         const val CONTENT_LIMIT = 20_000
+        const val DAILY = "/mission/daily"
         private const val ORIGIN = "origin"
         /** Must not say "Android": the site then sends its mobile pages, which have other markup. */
         const val USER_AGENT = "x2ve"

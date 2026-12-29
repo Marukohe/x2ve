@@ -11,7 +11,7 @@ public struct Balance: Equatable, Sendable {
 /// The coins V2EX gives once a day for signing in, on request.
 public struct DailyReward: Equatable, Sendable {
     /// The address that collects the reward; nil once it has been collected today.
-    let claim: String?
+    public let claim: String?
     public var isClaimed: Bool { claim == nil }
     /// Days in a row, if the page says so.
     public let days: Int?
