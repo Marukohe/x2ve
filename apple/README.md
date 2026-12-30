@@ -11,6 +11,7 @@ The scripts sync the project to a Mac over ssh and build there, so it can be edi
 scripts/remote.sh 'cd apple/X2VEKit && swift test'                       # Core library tests
 scripts/remote.sh 'apple/scripts/uitest.sh dark'                         # UI tests, exports screenshots
 scripts/remote.sh 'DEVICE=x2ve-ipad MODEL="iPad Pro 13-inch (M5)" ONLY=WideTests apple/scripts/uitest.sh light'  # On an iPad
+scripts/remote.sh 'TEST_RUNNER_PORTRAIT=1 DEVICE=x2ve-ipad ONLY=AccountTests apple/scripts/uitest.sh light'  # On an iPad held upright; otherwise it lies on its side
 scripts/remote.sh 'apple/scripts/shots.sh "iPhone 17" light home t/123'  # Screenshots of given screens
 scripts/remote.sh 'apple/scripts/mac.sh Release'                         # Mac app, signed for that Mac only
 scripts/remote.sh 'apple/scripts/mac-shots.sh light'                     # Pictures of the Mac app, even while the Mac is locked
