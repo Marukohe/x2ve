@@ -164,13 +164,13 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         load(PageParser.action("report", topic, signedInPage("/t/$topic")) ?: throw V2EXError.Unreadable(), isAction = true)
     }
 
-    suspend fun reply(text: String, topic: Int, parent: Reply? = null) {
+    suspend fun reply(text: String, topic: Int, recipients: List<Reply> = emptyList()) {
         val page = signedInPage("/t/$topic")
         val form = PageParser.replyForm(page, topic)?.toMutableMap()
             ?: throw PageParser.problem(page)?.let { V2EXError.Rejected(it) } ?: V2EXError.Unreadable()
         val linked = "reply_parent_id" in form
-        if (linked && parent != null) form["reply_parent_id"] = parent.id.toString()
-        form["content"] = content(text, parent, linked)
+        if (linked) form["reply_parent_id"] = recipients.singleOrNull()?.id?.toString().orEmpty()
+        form["content"] = content(text, recipients, linked)
         // The site's own page asks for JSON, which says clearly whether the reply was accepted.
         val result = load("/t/$topic", form = form, accept = "application/json")
         val answer = answer(result)
@@ -194,8 +194,8 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
     suspend fun previewTopic(text: String) = preview(mapOf("md" to text, "topic_content" to "1"))
 
     /** The reply as the site would show it, from the same renderer its own preview uses. */
-    suspend fun previewReply(text: String, parent: Reply? = null) =
-        preview(mapOf("text" to content(text, parent, linked = true), "reply" to "1", "topic_content" to "1"))
+    suspend fun previewReply(text: String, recipients: List<Reply>, linked: Boolean) =
+        preview(mapOf("text" to content(text, recipients, linked), "reply" to "1", "topic_content" to "1"))
 
     private suspend fun preview(form: Map<String, String>): List<Block> {
         val html = try { load("/preview/markdown", form = form, accept = "text/html") }
@@ -296,12 +296,13 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         /** Must not say "Android": the site then sends its mobile pages, which have other markup. */
         const val USER_AGENT = "x2ve"
 
-        /** With a real parent the name is enough; otherwise the floor number tells readers which reply is meant. */
-        internal fun content(text: String, parent: Reply?, linked: Boolean): String {
-            if (parent == null) return text
-            val mention = "@${parent.author}" + if (linked) "" else " #${parent.floor}"
+        /** Only a single recipient can be the parent. Without a parent field, identify that reply by floor. */
+        internal fun content(text: String, recipients: List<Reply>, linked: Boolean): String {
+            if (recipients.isEmpty()) return text
+            val names = recipients.joinToString(" ") { "@${it.author}" }
+            val floor = if (!linked && recipients.size == 1) " #${recipients.single().floor}" else ""
             // Lists and the like only work at the start of a line.
-            return mention + (if (MarkdownEditing.startsWithBlock(text)) "\n\n" else " ") + text
+            return names + floor + (if (MarkdownEditing.startsWithBlock(text)) "\n\n" else " ") + text
         }
     }
 }

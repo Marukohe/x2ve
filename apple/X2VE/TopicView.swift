@@ -240,6 +240,10 @@ struct TopicView: View {
                     // The keyboard's own curve. Moves only as far as needed, and not at all if the reply is in view anyway.
                     withAnimation(.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)) { proxy.scrollTo(id) }
                 }
+                reply.findPeople = { store.conversation.people(besides: account.account?.username) }
+                reply.hasPeople = { store.replies.contains { !isMe($0.author) } }
+                reply.isHidden = { isMe($0) || account.isBlocked($0) }
+                reply.linksReplies = { store.topic?.access?.linksReplies ?? true }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
             }
         }
@@ -299,7 +303,10 @@ struct TopicView: View {
         }
         .onChange(of: account.account?.username) { Task { await store.refresh() } }
         .onChange(of: Settings.shared.replyStyle) { Task { await store.arrange() } }
-        .onChange(of: account.blocked) { Task { await store.arrange() } }
+        .onChange(of: account.blocked) {
+            reply.dropHidden()
+            Task { await store.arrange() }
+        }
         .onChange(of: app.path) { reply.pause() }
         .onChange(of: app.refreshes) { Task { await store.reload() } }
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, Layout.readable) - 40 } action: { if !isSample { Layout.shared.textWidth = $0 } }
@@ -336,6 +343,7 @@ struct TopicView: View {
 
     fileprivate static let space = "topic"
     private var showsSelected: Binding<Bool> { Binding { selected != nil } set: { if !$0 { selected = nil } } }
+    private func isMe(_ name: String) -> Bool { name.lowercased() == account.account?.username.lowercased() }
     private func hasThread(_ reply: Reply) -> Bool { store.conversation.thread(of: reply).count > 1 }
 
     private var topicActions: some View {

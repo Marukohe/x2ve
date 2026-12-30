@@ -181,7 +181,8 @@ final class X2VEKitTests: XCTestCase {
           <input type="hidden" name="reply_parent_id" value=""><input type="submit" name="go" value="Send"></form></div>
         """
         let topic = try PageParser.topic(page, id: 7)
-        XCTAssertEqual(topic.access, TopicAccess(favorited: true, thanked: true, canReport: true))
+        XCTAssertEqual(topic.access, TopicAccess(favorited: true, thanked: true, canReport: true, linksReplies: true))
+        XCTAssertEqual(try PageParser.topic(page.replacingOccurrences(of: "reply_parent_id", with: "other"), id: 7).access?.linksReplies, false)
         XCTAssertEqual(topic.replies.map(\.floor), [1, 2, 3])
         XCTAssertEqual(topic.replies.map(\.parentID), [nil, 11, 12])
         XCTAssertEqual(topic.replies.map(\.thanked), [nil, true, nil])
@@ -303,11 +304,35 @@ final class X2VEKitTests: XCTestCase {
 
     func testReplyContentAndPreview() throws {
         let bob = Reply(id: 1, floor: 2, author: "bob", avatar: nil, isOP: false, date: nil, thanks: 0, content: [])
-        XCTAssertEqual(V2EXClient.content("hi", to: bob, linked: true), "@bob hi")
-        XCTAssertEqual(V2EXClient.content("- a\n- b", to: bob, linked: false), "@bob #2\n\n- a\n- b")
-        XCTAssertEqual(V2EXClient.content("- a", to: nil, linked: true), "- a")
+        XCTAssertEqual(V2EXClient.content("hi", to: [bob], linked: true), "@bob hi")
+        XCTAssertEqual(V2EXClient.content("hi", to: [bob], linked: false), "@bob #2 hi")
+        XCTAssertEqual(V2EXClient.content("- a\n- b", to: [bob], linked: false), "@bob #2\n\n- a\n- b")
+        XCTAssertEqual(V2EXClient.content("- a", to: [], linked: true), "- a")
+        // Several people in the order they were chosen, never with floors.
+        let ann = Reply(id: 2, floor: 1, author: "ann", avatar: nil, isOP: false, date: nil, thanks: 0, content: [])
+        for linked in [true, false] {
+            XCTAssertEqual(V2EXClient.content("hi", to: [bob, ann], linked: linked), "@bob @ann hi")
+            for block in ["- a\n- b", "1. a", "> a", "# a", "```\na\n```"] {
+                XCTAssertEqual(V2EXClient.content(block, to: [bob, ann], linked: linked), "@bob @ann\n\n" + block)
+            }
+        }
         XCTAssertEqual(try PageParser.preview("<p>a</p>\n<ul><li>b</li></ul>").count, 2)
         XCTAssertThrowsError(try PageParser.preview("<span class=\"gray\">Too long</span>")) { XCTAssertEqual($0 as? V2EXError, .rejected("Too long")) }
+    }
+
+    func testPeopleToAnswer() {
+        func reply(_ floor: Int, _ author: String, _ text: String, parent: Int? = nil) -> Reply {
+            Reply(id: floor + 100, floor: floor, author: author, avatar: nil, isOP: false, date: nil, thanks: 0,
+                  content: [.paragraph([Span(text: text)])], parentID: parent.map { $0 + 100 })
+        }
+        let talk = Conversation([
+            reply(1, "ann", "First"), reply(2, "Me", "A question"), reply(3, "bob", "@me Yes"), reply(4, "cat", "Linked by the site", parent: 2),
+            reply(5, "bob", "Something else"), reply(6, "dan", "@ann I agree with @Me."), reply(7, "eve", "@meow is somebody else"),
+            reply(8, "cat", "@me #2 Once more"), reply(9, "Ann", "Last")
+        ])
+        XCTAssertEqual(talk.people(besides: "me").map(\.floor), [3, 6, 8, 7, 9])
+        XCTAssertEqual(talk.people(besides: nil).map(\.floor), [2, 5, 6, 7, 8, 9])
+        XCTAssertEqual(Conversation().people(besides: "me"), [])
     }
 
     func testReleaseNotes() throws {

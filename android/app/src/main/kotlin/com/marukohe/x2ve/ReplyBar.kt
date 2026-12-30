@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marukohe.x2ve.core.Block
+import com.marukohe.x2ve.core.Conversation
 import com.marukohe.x2ve.core.MarkdownEditing
 import com.marukohe.x2ve.core.Reply
 import com.marukohe.x2ve.core.TextEdit
@@ -80,11 +81,16 @@ import kotlinx.coroutines.launch
 /** The reply being written. It is apart from the topic, so that typing never redraws the topic. */
 class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     val field = TextFieldState(app.drafts[key(topic, null)].orEmpty())
-    /** The reply being answered; null for the topic itself. */
-    var parent: Reply? by mutableStateOf(null)
+    // Keep the original draft slot even if the first recipient is removed. Another floor may have its own draft.
+    private var draftReply: Reply? = null
+    var recipients: List<Reply> by mutableStateOf(emptyList())
+        private set
+    val parent get() = recipients.singleOrNull()
+    var choosing by mutableStateOf(false)
         private set
     var isActive by mutableStateOf(false)
         private set
+    var isFocused by mutableStateOf(false)
     /** Counts requests for the keyboard. Zero once it is there to stay. */
     var opening by mutableIntStateOf(0)
     var isSending by mutableStateOf(false)
@@ -102,7 +108,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     init {
         scope.launch {
             snapshotFlow { field.text.toString() }.collect { text ->
-                app.drafts[key(topic, parent)] = text
+                app.drafts[key(topic, draftReply)] = text
                 isPreviewing = false  // Typing goes back to writing
             }
         }
@@ -111,53 +117,97 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     private fun key(topic: Int, parent: Reply?) = "$topic-${parent?.id ?: 0}"
 
     fun open(reply: Reply? = null) {
-        if (reply?.id != parent?.id) {
-            app.drafts[key(topic, parent)] = field.text.toString()
-            parent = reply
+        if (reply?.id != draftReply?.id) {
+            app.drafts[key(topic, draftReply)] = field.text.toString()
+            draftReply = reply
             field.setTextAndPlaceCursorAtEnd(app.drafts[key(topic, reply)].orEmpty())
         }
+        recipients = listOfNotNull(reply)
         error = null
         isPreviewing = false
         isActive = true
         opening++
     }
 
+    fun choose() {
+        opening = 0
+        choosing = true
+    }
+
+    fun toggleRecipient(reply: Reply) {
+        if (account.isMe(reply.author) || account.isBlocked(reply.author)) return
+        val selected = recipients.filterNot { account.isMe(it.author) || account.isBlocked(it.author) }
+        val remaining = selected.filterNot { it.author.equals(reply.author, ignoreCase = true) }
+        if (remaining.size == selected.size) {
+            // The picker may show a different floor from the one this draft answers.
+            val original = draftReply?.takeIf { it.author.equals(reply.author, ignoreCase = true) }
+            recipients = selected + (original ?: reply)
+        } else if (remaining.isNotEmpty()) recipients = remaining
+        isPreviewing = false
+    }
+
+    fun removeBlockedRecipients() {
+        if (recipients.size < 2) return
+        val remaining = recipients.filterNot { account.isBlocked(it.author) }
+        if (remaining.size == recipients.size) return
+        // Keep a single target even if everyone was blocked while the topic was off screen.
+        recipients = remaining.ifEmpty { recipients.take(1) }
+        isPreviewing = false
+    }
+
+    fun finishChoosing() {
+        choosing = false
+        opening++
+    }
+
     fun close() {
         opening = 0
         isActive = false
+        isFocused = false
         isPreviewing = false
         error = null
-        if (parent != null) {
-            app.drafts[key(topic, parent)] = field.text.toString()
-            parent = null
+        choosing = false
+        recipients = emptyList()
+        if (draftReply != null) {
+            app.drafts[key(topic, draftReply)] = field.text.toString()
+            draftReply = null
             field.setTextAndPlaceCursorAtEnd(app.drafts[key(topic, null)].orEmpty())
         }
     }
 
-    /** The user is done for now: an empty bar closes, and a draft stays in view. */
-    fun keyboardHidden() { if (isEmpty && !isSending && error == null) close() }
+    /** Opening the picker always keeps the target. Manually hiding the keyboard keeps a group like a draft. */
+    fun keyboardHidden() {
+        if (!choosing && isEmpty && recipients.size < 2 && !isSending && error == null) close()
+    }
 
-    fun togglePreview() {
+    fun togglePreview(linked: Boolean) {
         isPreviewing = !isPreviewing
         if (!isPreviewing) return
         preview = null
         error = null
         val content = text
+        val selected = recipients
+        fun current() = isPreviewing && content == text && selected == recipients
         scope.launch {
-            try { val blocks = client.previewReply(content, parent); if (isPreviewing && content == text) preview = blocks }
-            catch (failure: V2EXError) { isPreviewing = false; error = failure.text }
+            try {
+                val blocks = client.previewReply(content, selected, linked)
+                if (current()) preview = blocks
+            } catch (failure: V2EXError) {
+                if (current()) { isPreviewing = false; error = failure.text }
+            }
         }
     }
 
     fun send() {
         if (isSending || isEmpty) return
+        removeBlockedRecipients()  // The account change may not have reached the topic yet.
         isSending = true
         error = null
         scope.launch {
             try {
-                client.reply(text, topic, parent)
+                client.reply(text, topic, recipients)
                 field.clearText()
-                app.drafts.remove(key(topic, parent))
+                app.drafts.remove(key(topic, draftReply))
                 close()
                 sent()
             } catch (failure: V2EXError) {
@@ -204,7 +254,7 @@ fun MarkdownTools(modifier: Modifier, isEnabled: Boolean, apply: ((String, Int, 
 
 /** While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text. */
 @Composable
-fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Unit) {
+fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolean, modifier: Modifier = Modifier, opened: () -> Unit) {
     if (!state.isActive) {
         Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterEnd) {
             // The accent color says that an unsent reply is waiting.
@@ -219,7 +269,6 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
     val keyboard = LocalSoftwareKeyboardController.current
     val isKeyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val latestOpened by rememberUpdatedState(opened)
-    var isFocused by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
     LaunchedEffect(state.opening) {
@@ -228,7 +277,7 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
         // With a hardware keyboard it never comes, so give up after a while.
         var steady = 0
         for (step in 0 until 25) {
-            if (isKeyboardVisible && isFocused) { if (++steady == 4) break }
+            if (isKeyboardVisible && state.isFocused) { if (++steady == 4) break }
             else { steady = 0; if (step % 5 == 0) { focus.requestFocus(); keyboard?.show() } }
             delay(80)
         }
@@ -243,12 +292,30 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
         }
     }
 
+    if (state.choosing) {
+        val me = account.current?.username.orEmpty()
+        val candidates = remember(conversation, me, account.blocked) {
+            conversation.recipients(me).filterNot { account.isBlocked(it.author) }
+        }
+        RecipientSheet(candidates, state.recipients, state::toggleRecipient, state::finishChoosing)
+    }
+
     val shape = RoundedCornerShape(22.dp)
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(6.dp, shape, ambientColor = Color(0x50000000), spotColor = Color(0x50000000))
         .background(Palette.card, shape).border(0.7.dp, Palette.line, shape).clip(shape).animateContentSize()) {
-        val showsTarget = state.parent != null || !isFocused
+        val showsTarget = state.recipients.isNotEmpty() || !state.isFocused
         if (showsTarget) Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(state.parent?.let { quote(it) } ?: tr("Reply"), Modifier.weight(1f), color = Palette.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(13))
+            val target = when (state.recipients.size) {
+                0 -> tr("Reply")
+                1 -> quote(state.recipients.single())
+                else -> tr("Reply to %s people: %s", state.recipients.size, state.recipients.joinToString(tr(", ")) { it.author })
+            }
+            Text(target, Modifier.weight(1f), color = Palette.soft, maxLines = 1, overflow = TextOverflow.Ellipsis, style = font(13))
+            if (state.recipients.isNotEmpty()) BarButton("person_add", tr("Add people"), Modifier.height(40.dp), Palette.accent, isEnabled = !state.isSending) {
+                state.choose()
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
             Box(Modifier.size(48.dp, 40.dp).clickable(!state.isSending, role = Role.Button) { focusManager.clearFocus(); state.close() }
                 .semantics { contentDescription = tr("Close") }, contentAlignment = Alignment.Center) { Symbol("close", 18, Palette.soft) }
         }
@@ -265,7 +332,7 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
         BasicTextField(state.field,
             // Stays in place under the preview, so the keyboard stays too.
             (if (state.isPreviewing) Modifier.height(0.dp) else Modifier).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = top, bottom = 8.dp)
-                .focusRequester(focus).onFocusChanged { isFocused = it.isFocused }.semantics { contentDescription = label }
+                .focusRequester(focus).onFocusChanged { state.isFocused = it.isFocused }.semantics { contentDescription = label }
                 .onPreviewKeyEvent { event ->
                     (event.key == Key.Enter && event.isCtrlPressed).also { if (it && event.type == KeyEventType.KeyDown) state.send() }
                 },
@@ -278,7 +345,7 @@ fun ReplyBar(state: ReplyState, modifier: Modifier = Modifier, opened: () -> Uni
             if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
             BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
                 Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
-                isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview() }
+                isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview(linksReplies) }
             val isOff = state.isEmpty || state.isSending
             Box(Modifier.size(48.dp).clickable(!isOff, role = Role.Button) { state.send() }.semantics { contentDescription = tr("Send") }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(34.dp).background(if (isOff) Palette.selected else filledAccent, CircleShape), contentAlignment = Alignment.Center) {

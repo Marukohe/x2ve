@@ -23,6 +23,17 @@ Releases are signed when an untracked `keystore.properties` gives `storeFile`, `
 
 Interface text lives in `app/src/main/assets/strings.json`, keyed by the English text and read through `tr()`, so the language can change without a restart. `scripts/check-strings.py` reports missing, unused or mismatched texts.
 
+## Replying to several people
+
+Choose **Reply** on a comment, then **Add people** to select other authors from the loaded replies.
+The list puts people who answered or mentioned you first. Choosing the original author again restores
+the exact comment you answered. Blocking a recipient removes them if anyone else remains.
+Opening the list keeps your selection. Hiding the keyboard closes an empty reply to one person
+and keeps an empty reply to several people open.
+With a hardware keyboard, tapping the topic ends editing in the same way. Tap again to use a link or floor menu.
+With several recipients, the preview and post start with their @names in selection order and the reply
+appears at the topic level. A failed send keeps the text and recipients for a manual retry.
+
 ## Icons
 
 Icons come from [Material Symbols](https://github.com/google/material-design-icons) (Apache License 2.0). `res/font/symbols.ttf` holds only those in use. After naming a new one in code, run `scripts/icons.py`, which says at its top what it needs.

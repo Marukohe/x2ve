@@ -95,6 +95,20 @@ class Conversation(replies: List<Reply> = emptyList()) {
 
     fun parent(reply: Reply): Reply? = parents[reply.id]?.let(byID::get)
 
+    /** One row per visible author. Prefer their latest answer to me, including a mention in a group reply. */
+    fun recipients(me: String): List<Reply> {
+        val answers = mutableMapOf<String, Reply>()
+        val others = mutableMapOf<String, Reply>()
+        for (reply in ordered) {
+            val author = reply.author.lowercase()
+            if (author.isBlank() || author.equals(me, ignoreCase = true)) continue
+            val toMe = parent(reply)?.author.equals(me, ignoreCase = true) ||
+                mention.findAll(reply.content.plainText()).any { it.groupValues[1].equals(me, ignoreCase = true) }
+            if (toMe) answers[author] = reply else others[author] = reply
+        }
+        return answers.values.sortedBy { it.floor } + (others - answers.keys).values.sortedBy { it.floor }
+    }
+
     /** The chain of parents back to the origin, plus direct replies. */
     fun thread(reply: Reply): List<Reply> =
         generateSequence(reply, ::parent).toList().reversed() + ordered.filter { parents[it.id] == reply.id }

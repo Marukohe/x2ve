@@ -6,8 +6,13 @@ import X2VEKit
 @MainActor @Observable
 final class ReplyState: EditorOwner {
     let topic: Int
-    /// The reply being answered; nil for the topic itself.
-    private(set) var parent: Reply?
+    /// The reply the bar was opened for; nil for the topic itself. The draft belongs to it, whoever else is chosen.
+    private var origin: Reply?
+    /// Whom the reply goes to, in the order they were chosen. Empty for the topic itself.
+    private(set) var people: [Reply] = []
+    /// Everyone to choose from, as of when the choice was opened.
+    private(set) var candidates: [Reply] = []
+    private(set) var isChoosing = false
     private(set) var isActive = false
     private(set) var isEmpty = true
     private(set) var isSending = false
@@ -30,16 +35,25 @@ final class ReplyState: EditorOwner {
     @ObservationIgnored var drafts: ReplyDrafts?
     @ObservationIgnored var scroll: ((Int) -> Void)?
     @ObservationIgnored var sent: (() -> Void)?
+    /// Finds everyone who can be answered in the topic.
+    @ObservationIgnored var findPeople: (() -> [Reply])?
+    /// Whether there is anybody to choose. Cheaper than finding them all.
+    @ObservationIgnored var hasPeople: (() -> Bool)?
+    /// Whether a member is never offered: the user and everyone they blocked.
+    @ObservationIgnored var isHidden: ((String) -> Bool)?
+    /// Whether the topic's form can name the reply being answered.
+    @ObservationIgnored var linksReplies: (() -> Bool)?
 
     init(topic: Int) { self.topic = topic }
 
-    private var key: String { "\(topic)-\(parent?.id ?? 0)" }
+    private var key: String { "\(topic)-\(origin?.id ?? 0)" }
     private var text: String { editor.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     func loadDraft() { editor.replaceAll(drafts?.texts[key] ?? "") }
 
     func answer(_ reply: Reply) {
-        parent = reply
+        origin = reply
+        people = [reply]
         error = nil
         isPreviewing = false
         loadDraft()
@@ -51,6 +65,11 @@ final class ReplyState: EditorOwner {
         }
         #endif
         needsScroll = true
+        open()
+    }
+
+    /// Brings up the keyboard once the sheet that was used is gone.
+    private func open() {
         opening?.cancel()
         opening = Task {
             // The sheet this came from is still closing and may take the focus back, so make sure the keyboard stays.
@@ -87,9 +106,9 @@ final class ReplyState: EditorOwner {
     }
 
     private func showParent() {
-        guard needsScroll, let parent else { return }
+        guard needsScroll, let origin else { return }
         needsScroll = false
-        scroll?(parent.id)
+        scroll?(origin.id)
     }
 
     private var sheetIsGone: Bool { editor.window?.rootViewController?.presentedViewController == nil }
@@ -114,10 +133,64 @@ final class ReplyState: EditorOwner {
         withAnimation(.snappy(duration: 0.25)) {
             isActive = false
             isPreviewing = false
+            isChoosing = false
             error = nil
-            if parent != nil { parent = nil; loadDraft() }
+            forgetPeople()
         }
         editor.resignFirstResponder()
+    }
+
+    private func forgetPeople() {
+        guard origin != nil else { return }
+        origin = nil
+        people = []
+        loadDraft()
+    }
+
+    // MARK: Choosing people
+
+    func choosePeople() {
+        guard !isSending, !people.isEmpty else { return }
+        dropHidden()
+        let found = visible(findPeople?() ?? [])
+        // Whoever is chosen can be taken away again, even if their page of the topic is no longer loaded.
+        candidates = visible(people).filter { person in !found.contains { $0.isBySameAuthor(as: person) } } + found
+        isChoosing = true
+        pause()
+    }
+
+    /// Goes back to writing.
+    func finishChoosing() {
+        guard isChoosing else { return }
+        isChoosing = false
+        open()
+    }
+
+    private func visible(_ replies: [Reply]) -> [Reply] { replies.filter { isHidden?($0.author) != true } }
+
+    /// Whoever gets blocked is no longer answered along with others. Somebody answered alone stays, as there is nobody else.
+    func dropHidden() {
+        let left = visible(people)
+        guard !left.isEmpty, left.count < people.count else { return }
+        people = left
+        isPreviewing = false
+    }
+
+    func isChosen(_ person: Reply) -> Bool { people.contains { $0.isBySameAuthor(as: person) } }
+
+    /// The last one stays: without anybody it would be a reply to the topic.
+    func toggle(_ person: Reply) {
+        guard !isSending else { return }
+        if let index = people.firstIndex(where: { $0.isBySameAuthor(as: person) }) {
+            guard people.count > 1 else { return }
+            people.remove(at: index)
+        } else {
+            // If only the first one is left, it is again an answer to the same reply.
+            let person = origin.flatMap { $0.isBySameAuthor(as: person) ? $0 : nil } ?? person
+            people = visible(people) + [person]  // Takes the place of the user, when they were answering themselves
+        }
+        isPreviewing = false
+        Haptics.selection()
     }
 
     /// The user is done for now: an empty bar closes, and a draft stays in view.
@@ -140,10 +213,10 @@ final class ReplyState: EditorOwner {
         withAnimation(.snappy(duration: 0.25)) {
             isFocused = focused
             if focused { isActive = true }
-            // Hiding the keyboard closes an empty bar, all in one movement.
-            else if opening == nil, isEmpty, !isSending, error == nil, !(isPausing && parent != nil) {
+            // Hiding the keyboard closes an empty bar, all in one movement. Several chosen people are worth keeping, like a draft.
+            else if opening == nil, isEmpty, !isSending, error == nil, people.count < 2, !(isPausing && !people.isEmpty) {
                 isActive = false
-                if parent != nil { parent = nil; loadDraft() }
+                forgetPeople()
             }
         }
     }
@@ -159,11 +232,11 @@ final class ReplyState: EditorOwner {
         guard isPreviewing else { return }
         preview = nil
         error = nil
-        let content = text
+        let content = text, people = people
         Task {
             do {
-                let blocks = try await V2EXClient.shared.previewReply(content, to: parent)
-                if isPreviewing, content == text { preview = blocks }
+                let blocks = try await V2EXClient.shared.previewReply(content, to: people, linked: linksReplies?() ?? true)
+                if isPreviewing, content == text, people == self.people { preview = blocks }
             } catch is CancellationError {
             } catch {
                 isPreviewing = false
@@ -178,7 +251,7 @@ final class ReplyState: EditorOwner {
         error = nil
         defer { isSending = false }
         do {
-            try await V2EXClient.shared.reply(text, topic: topic, to: parent)
+            try await V2EXClient.shared.reply(text, topic: topic, to: people)
             editor.replaceAll("")
             drafts?.texts[key] = nil
             Haptics.light()
@@ -202,6 +275,8 @@ struct ReplyBar: View {
     /// Set while signed out: asks to sign in instead of writing.
     let signIn: (() -> Void)?
     @State private var previewHeight: CGFloat = 60
+    /// How far the button to add people is from the top of the window.
+    @State private var chooseTop: CGFloat = 0
     private static let buttonSize = Platform.size(44, mac: 32)
     /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
     @State private var width = Layout.shared.textWidth + 16
@@ -238,7 +313,7 @@ struct ReplyBar: View {
         .buttonStyle(.plain).accessibilityLabel(tr("Write a reply"))
     }
 
-    private var showsTarget: Bool { state.isActive && (state.parent != nil || !state.isFocused) }
+    private var showsTarget: Bool { state.isActive && (!state.people.isEmpty || !state.isFocused) }
 
     private var writing: some View {
         let line = state.editor.lineHeight
@@ -273,8 +348,9 @@ struct ReplyBar: View {
 
     private var target: some View {
         HStack(spacing: 4) {
-            Text(targetText).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1)
+            Text(targetText).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1).accessibilityIdentifier("reply-target")
             Spacer(minLength: 0)
+            if !state.people.isEmpty, state.hasPeople?() != false { choose }
             Button { state.close() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
                     .frame(width: 44, height: 36).contentShape(Rectangle())
@@ -284,9 +360,23 @@ struct ReplyBar: View {
         .padding(.leading, 18)
     }
 
+    private var choose: some View {
+        let isChoosing = Binding { state.isChoosing } set: { if !$0 { state.finishChoosing() } }
+        return Button { state.choosePeople() } label: {
+            Image(systemName: "person.badge.plus").font(.system(size: 15)).foregroundStyle(Color.ink)
+                .frame(width: 44, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(state.isSending).accessibilityLabel(tr("Add people"))
+        // Above the bar: beside the button it would cover the text and the names.
+        .widePopover(isPresented: isChoosing, arrowEdge: .bottom, width: 340) { PeopleList(state: state, room: chooseTop - 80) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chooseTop = $0 }
+        .narrowSheet(isPresented: isChoosing) { PeopleList(state: state).sheetStyle().presentationDetents([.medium, .large]) }
+    }
+
     private var targetText: String {
-        guard let parent = state.parent else { return tr("Reply") }
-        return tr("#\(parent.floor) \(parent.author): \(parent.content.plainText(image: tr("[image]")).replacingOccurrences(of: "\n", with: " "))")
+        guard let first = state.people.first else { return tr("Reply") }
+        if state.people.count > 1 { return tr("Reply to \(state.people.count) people: \(state.people.map(\.author).joined(separator: tr(", ")))") }
+        return tr("#\(first.floor) \(first.author): \(first.line)")
     }
 
     private var tools: some View {
@@ -313,6 +403,75 @@ struct ReplyBar: View {
             .accessibilityLabel(tr("Send")).accessibilityIdentifier("send-reply")
         }
         .padding(.trailing, 2)
+    }
+}
+
+private extension Reply {
+    var line: String { content.plainText(image: tr("[image]")).replacingOccurrences(of: "\n", with: " ") }
+    func isBySameAuthor(as other: Reply) -> Bool { author.lowercased() == other.author.lowercased() }
+}
+
+/// Everyone in the topic, to be answered together. A choice counts at once, so closing it in any way keeps it.
+private struct PeopleList: View {
+    let state: ReplyState
+    /// How high a popover can be. A higher one would be cut off in a small window, or until the keyboard is gone.
+    var room = CGFloat.infinity
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPopover) private var isPopover
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: tr("Reply to")) {
+                Button { dismiss() } label: {
+                    Text(tr("Done")).font(.app(16, .medium)).foregroundStyle(Color.brand).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if isPopover {
+                // A popover is as high as its content, and a scrolling list has no height of its own.
+                ScrollView { rows.padding(.vertical, 6) }.scrollBounceBehavior(.basedOnSize)
+                    .frame(height: min(CGFloat(state.candidates.count) * Self.rowHeight + 12, 420, max(room, 120)))
+            } else {
+                ScrollView { rows.cardSurface().padding(.horizontal, 18).padding(.bottom, 30) }
+            }
+        }
+    }
+
+    private static var rowHeight: CGFloat { Platform.size(60, mac: 46) * max(1, Settings.shared.textScale) }
+
+    private var rows: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(state.candidates) { person in
+                if person.id != state.candidates.first?.id {
+                    Rectangle().fill(Color.hairline).frame(height: 0.5).padding(.leading, 62)
+                }
+                row(person)
+            }
+        }
+    }
+
+    private func row(_ person: Reply) -> some View {
+        let isChosen = state.isChosen(person)
+        return Button { state.toggle(person) } label: {
+            HStack(spacing: 12) {
+                Avatar(url: person.avatar, size: Platform.size(34, mac: 28))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(person.author).font(.app(15, .medium)).foregroundStyle(Color.ink)
+                        Text("#\(person.floor)").font(.app(12)).monospacedDigit().foregroundStyle(Color.soft)
+                    }
+                    Text(person.line).font(.app(13)).foregroundStyle(Color.soft)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.system(size: Platform.size(20, mac: 16)))
+                    .foregroundStyle(isChosen ? Color.brand : .soft.opacity(0.5))
+            }
+            .padding(.horizontal, 16).frame(minHeight: Self.rowHeight).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("#\(person.floor) \(person.author): \(person.line)")).accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
     }
 }
 
