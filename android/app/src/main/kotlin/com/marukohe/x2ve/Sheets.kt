@@ -92,7 +92,7 @@ fun NodesSheet(close: () -> Unit, choose: ((NodeRef) -> Unit)? = null) {
             BasicTextField(field, Modifier.weight(1f).semantics { contentDescription = label }, textStyle = font(16).copy(color = Palette.ink), lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false,
                     imeAction = if (choose == null) ImeAction.Search else ImeAction.Done),
-                onKeyboardAction = { searchTopics() }, cursorBrush = SolidColor(Palette.accent),
+                onKeyboardAction = if (choose == null) ({ searchTopics() }) else null, cursorBrush = SolidColor(Palette.accent),
                 decorator = { inner -> Box { if (query.isEmpty()) Text(label, color = Palette.soft, style = font(16)); inner() } })
         }
         if (words.isNotEmpty()) {
@@ -108,7 +108,7 @@ fun NodesSheet(close: () -> Unit, choose: ((NodeRef) -> Unit)? = null) {
         when {
             nodes.isEmpty() && failure != null -> Status(failure.text) { attempt++ }
             nodes.isEmpty() -> Loading(120.dp)
-            results.isEmpty() -> Status(tr("No matching node"))
+            results.isEmpty() -> if (words.isEmpty()) Status(tr("No matching node"))
             else -> LazyColumn(Modifier.weight(1f).padding(horizontal = 18.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)), contentPadding = PaddingValues(bottom = 40.dp)) {
                 itemsIndexed(results, { _, node -> node.name }) { index, node ->
                     val round = 18.dp
