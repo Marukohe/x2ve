@@ -99,7 +99,9 @@ struct RootView: View {
             Button(tr("OK")) {}
         } message: { Text(app.nodeProblem ?? "") }
         .sheet(item: $app.composing) { ComposeSheet(request: $0).environment(app).sheetStyle().macSheet(height: 560) }
-        .sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }
+        .background {
+            Color.clear.sheet(isPresented: $app.showsSignIn) { SignInSheet().sheetStyle() }.id(app.signInHost)
+        }
         .narrowSheet(isPresented: $app.showsAccount) {
             AccountSheet { app.show($0) }.sheetStyle().sheetHeight(480)
         }

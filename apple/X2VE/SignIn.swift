@@ -346,7 +346,9 @@ struct SignInSheet: View {
             if let problem = model.problem { Text(problem).font(.app(14)).foregroundStyle(.red).padding(.horizontal, 4) }
             VStack(spacing: 0) {
                 if model.step == .code {
-                    TextField(tr("Two-step code"), text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                    // An iPad's number pad takes the first tap outside it to close itself, so "Sign in" would need a second one.
+                    TextField(tr("Two-step code"), text: $code).textContentType(.oneTimeCode)
+                        .keyboardType(UIDevice.current.userInterfaceIdiom == .phone ? .numberPad : .numbersAndPunctuation)
                         .focused($focus, equals: .code).fieldRow()
                 } else {
                     TextField(tr("Username"), text: $name).textContentType(.username).submitLabel(.next)

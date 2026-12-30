@@ -63,6 +63,7 @@ extension View {
         popover(isPresented: isPresented.when(Layout.shared.isWide), attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds)) {
             content().environment(\.isPopover, true).frame(width: width).fixedSize(horizontal: false, vertical: true)
                 .presentationCompactAdaptation(.popover)
+                .background(PopoverWatch())
         }
     }
 
@@ -142,6 +143,50 @@ private struct SheetGuard: UIViewControllerRepresentable {
     }
 }
 
+/// The open popover of `widePopover`. Whatever is presented while it is still closing never appears, although SwiftUI takes it for open.
+@MainActor
+enum OpenPopover {
+    fileprivate static weak var controller: UIViewController?
+    fileprivate static var waiting: [() -> Void] = []
+
+    /// For sheets and alerts that something in a popover leads to: opens them once it is gone, or right away if there is none.
+    static func afterClosing(_ present: @escaping () -> Void) {
+        guard controller?.viewIfLoaded?.window == nil else { waiting.append(present); return }
+        waiting = []
+        present()
+    }
+
+    /// Whether any sheet, alert or popover really is on the screen, whatever SwiftUI believes.
+    static var isAnythingPresented: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { $0.rootViewController?.presentedViewController != nil }
+    }
+}
+
+private struct PopoverWatch: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            OpenPopover.controller = self
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if OpenPopover.controller === self { OpenPopover.controller = nil }
+            let waiting = OpenPopover.waiting
+            OpenPopover.waiting = []
+            for present in waiting { present() }
+        }
+    }
+}
+
 struct RouteView: View {
     let route: Route
 
@@ -191,10 +236,9 @@ struct SplitRoot: View {
         } detail: {
             if let first = app.path.first {
                 NavigationStack(path: above(first)) {
-                    RouteView(route: first).modifier(HeldWidth()).navigationDestination(for: Route.self) { RouteView(route: $0).modifier(HeldWidth()) }
+                    page(first).navigationDestination(for: Route.self) { page($0) }
                 }
                 .id(first)
-                .routes { app.path.append($0) }
             } else {
                 VStack(spacing: 14) {
                     Image(systemName: "text.bubble").font(.system(size: 34, weight: .light))
@@ -216,11 +260,16 @@ struct SplitRoot: View {
             width = new
         }
         // Without room for all three, the sidebar lies over the list, so put it away after a choice.
-        .onChange(of: app.selections) { if width < 1000 { withAnimation { columns = .doubleColumn } } }
+        .onChange(of: app.selections) { if width < 1000 || SidebarResize.shared.isOverPages { withAnimation { columns = .doubleColumn } } }
         .task {
             try? await Task.sleep(for: .seconds(2))
             SignInModel.prepare()
         }
+    }
+
+    /// Each page gets the routes itself: beside a list, those around the stack do not reach the pages pushed onto it.
+    private func page(_ route: Route) -> some View {
+        RouteView(route: route).modifier(HeldWidth()).routes { app.path.append($0) }
     }
 
     /// Changes only once a drag has ended, because rebuilding the title bar takes long enough to notice.
@@ -336,6 +385,9 @@ final class SidebarResize {
         controller?.width = width
         UserDefaults.standard.set(width, forKey: SidebarSize.key)
     }
+
+    /// Whether the sidebar covers part of the list instead of having its own room. The system decides that by the size and turn of the screen.
+    var isOverPages: Bool { controller?.splitViewController?.displayMode == .twoOverSecondary }
 
     /// Where the edge is now, also in the middle of a glide.
     var current: Double? { isActive ? width : nil }

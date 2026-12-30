@@ -60,7 +60,7 @@ struct MacTour {
         shot("9-compose")
         app.composing = nil
         await wait(1)
-        app.showsSignIn = true
+        app.askToSignIn()
         await wait(6)
         shot("6-signin")
         app.showsSignIn = false
