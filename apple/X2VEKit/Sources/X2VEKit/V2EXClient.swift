@@ -250,9 +250,9 @@ public struct V2EXClient: Sendable {
 
     public func previewTopic(_ text: String) async throws -> [Block] { try await preview(["md": text, "topic_content": "1"]) }
 
-    /// The reply as the site would show it, from the same renderer its own preview uses.
-    public func previewReply(_ text: String, to people: [Reply] = []) async throws -> [Block] {
-        try await preview(["text": Self.content(text, to: people, linked: true), "reply": "1", "topic_content": "1"])
+    /// The reply as the site would show it, from the same renderer its own preview uses. `linked` says whether the topic's form takes a parent.
+    public func previewReply(_ text: String, to people: [Reply], linked: Bool) async throws -> [Block] {
+        try await preview(["text": Self.content(text, to: people, linked: linked), "reply": "1", "topic_content": "1"])
     }
 
     private func preview(_ form: [String: String]) async throws -> [Block] {

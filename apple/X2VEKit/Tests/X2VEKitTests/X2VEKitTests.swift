@@ -181,7 +181,8 @@ final class X2VEKitTests: XCTestCase {
           <input type="hidden" name="reply_parent_id" value=""><input type="submit" name="go" value="Send"></form></div>
         """
         let topic = try PageParser.topic(page, id: 7)
-        XCTAssertEqual(topic.access, TopicAccess(favorited: true, thanked: true, canReport: true))
+        XCTAssertEqual(topic.access, TopicAccess(favorited: true, thanked: true, canReport: true, linksReplies: true))
+        XCTAssertEqual(try PageParser.topic(page.replacingOccurrences(of: "reply_parent_id", with: "other"), id: 7).access?.linksReplies, false)
         XCTAssertEqual(topic.replies.map(\.floor), [1, 2, 3])
         XCTAssertEqual(topic.replies.map(\.parentID), [nil, 11, 12])
         XCTAssertEqual(topic.replies.map(\.thanked), [nil, true, nil])

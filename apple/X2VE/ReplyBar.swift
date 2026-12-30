@@ -37,6 +37,8 @@ final class ReplyState: EditorOwner {
     @ObservationIgnored var sent: (() -> Void)?
     /// Finds everyone who can be answered in the topic.
     @ObservationIgnored var findPeople: (() -> [Reply])?
+    /// Whether the topic's form can name the reply being answered.
+    @ObservationIgnored var linksReplies: (() -> Bool)?
 
     init(topic: Int) { self.topic = topic }
 
@@ -216,7 +218,7 @@ final class ReplyState: EditorOwner {
         let content = text, people = people
         Task {
             do {
-                let blocks = try await V2EXClient.shared.previewReply(content, to: people)
+                let blocks = try await V2EXClient.shared.previewReply(content, to: people, linked: linksReplies?() ?? true)
                 if isPreviewing, content == text, people == self.people { preview = blocks }
             } catch is CancellationError {
             } catch {

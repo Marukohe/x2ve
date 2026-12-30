@@ -241,6 +241,7 @@ struct TopicView: View {
                     withAnimation(.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)) { proxy.scrollTo(id) }
                 }
                 reply.findPeople = { store.conversation.people(besides: account.account?.username) }
+                reply.linksReplies = { store.topic?.access?.linksReplies ?? true }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
             }
         }
