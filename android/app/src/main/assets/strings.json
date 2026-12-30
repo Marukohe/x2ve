@@ -53,6 +53,10 @@
     "zh-Hans": "+%s 铜币",
     "zh-Hant": "+%s 銅幣"
   },
+  ", ": {
+    "zh-Hans": "、",
+    "zh-Hant": "、"
+  },
   "Account": {
     "zh-Hans": "账号",
     "zh-Hant": "帳號"
@@ -60,6 +64,10 @@
   "Actions for floor %s": {
     "zh-Hans": "第 %s 楼的操作",
     "zh-Hant": "第 %s 樓的操作"
+  },
+  "Add people": {
+    "zh-Hans": "加人",
+    "zh-Hant": "加人"
   },
   "Add to favorites": {
     "zh-Hans": "加入收藏",
@@ -200,6 +208,10 @@
   "Default": {
     "zh-Hans": "标准",
     "zh-Hant": "標準"
+  },
+  "Done": {
+    "zh-Hans": "完成",
+    "zh-Hant": "完成"
   },
   "Favorites": {
     "zh-Hans": "收藏",
@@ -456,6 +468,10 @@
   "Reply sent": {
     "zh-Hans": "回复已发送",
     "zh-Hant": "回覆已送出"
+  },
+  "Reply to %s people: %s": {
+    "zh-Hans": "回复 %s 人：%s",
+    "zh-Hant": "回覆 %s 人：%s"
   },
   "Reply to floor %s, %s": {
     "zh-Hans": "回复第 %s 楼 %s",

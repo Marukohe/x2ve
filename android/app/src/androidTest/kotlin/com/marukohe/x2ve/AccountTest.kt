@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -30,6 +33,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.marukohe.x2ve.core.ReplyStyle
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -167,6 +171,93 @@ class AccountTest {
         assertEquals(1, sent.count { "/thank/topic/7" in it })
         assertEquals(1, sent.count { "/thank/reply/12" in it })
         assertTrue(sent.last(), "\"content\": \"@bob a & 50% + b\", \"parent\": \"12\"" in sent.last())
+    }
+
+    private fun answerBob() {
+        launch(Route.Topic(7))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+        tap("第 2 楼的操作"); tap("回复")
+        waitForKeyboard()
+    }
+
+    private fun recipient(name: String) = rule.onNode(isToggleable() and hasText(name))
+
+    private fun postedReplies() = get("/log").lineSequence().filter { it.isNotBlank() }.map { JSONObject(it) }
+        .filter { it.getString("path") == "/t/7" }.map { it.getString("content") to it.getString("parent") }.toList()
+
+    @Test fun multipleRecipients() {
+        answerBob()
+        val editor = field("写回复")
+        editor.performTextInput("too fast")
+        tap("加人"); see("完成")
+        rule.waitUntil(10_000) { !isKeyboardVisible }
+        recipient("bob").assertIsOn().assertIsNotEnabled()
+        recipient("ann").performClick()
+        recipient("ann").assertIsOn()
+        shot("reply-people")
+        tap("完成"); gone("完成"); waitForKeyboard()
+        see("回复 2 人：bob、ann")
+        assertEquals("too fast", text(editor))
+        tap("发送"); see("You are replying too fast")
+        assertEquals("too fast", text(editor))
+        see("回复 2 人：bob、ann")
+        editor.performTextReplacement("- good idea")
+        tap("预览"); see("@bob @ann"); see("good idea")
+        tap("继续编辑")
+        waitForKeyboard()
+        shot("reply-multiple")
+        tap("发送"); see("回复已发送"); gone("加人")
+        assertEquals(listOf("@bob @ann too fast" to "", "@bob @ann\r\n\r\n- good idea" to ""), postedReplies())
+    }
+
+    @Test fun chooseBeforeTypingAndReturnToOneRecipient() {
+        answerBob()
+        tap("加人"); see("完成")
+        rule.waitUntil(10_000) { !isKeyboardVisible }
+        recipient("ann").performClick()
+        tap("完成"); gone("完成"); waitForKeyboard()
+        see("回复 2 人：bob、ann")
+        val editor = field("写回复")
+        editor.performTextInput("thanks")
+        tap("加人"); see("完成")
+        recipient("ann").assertIsOn()
+        recipient("bob").performClick()
+        recipient("ann").assertIsOn().assertIsNotEnabled()
+        tap("关闭"); gone("完成"); waitForKeyboard()
+        see("#1 ann：First reply")
+        assertEquals("thanks", text(editor))
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("@ann thanks" to "11"), postedReplies())
+    }
+
+    @Test fun closingClearsRecipientsButKeepsTheOriginalDraft() {
+        launch(Route.Topic(200))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null }
+        instrumentation.runOnMainSync { account.block("dan") }
+        tap("第 1 楼的操作"); tap("回复")
+        waitForKeyboard()
+        field("写回复").performTextInput("Thanks for sharing!")
+        tap("加人"); see("完成")
+        recipient("dan").assertDoesNotExist()
+        // Ann's latest comment represents her in the list, but we are answering her first comment.
+        recipient("ann").assertIsOn()
+        rule.onNode(isToggleable() and hasText("ann") and hasText("第 10 楼")).assertExists()
+        recipient("bob").performClick()
+        recipient("eve").performClick()
+        shot("reply-authors")
+        tap("完成"); gone("完成"); waitForKeyboard()
+        see("回复 3 人：ann、bob、eve")
+        tap("关闭"); gone("加人")
+        rule.waitUntil(10_000) { !isKeyboardVisible }
+        tap("第 1 楼的操作"); tap("回复")
+        waitForKeyboard()
+        see("#1 ann：I write down")
+        assertEquals("Thanks for sharing!", text(field("写回复")))
+        assertTrue(postedReplies().isEmpty())
     }
 
     @Test fun formattingPreviewAndHidingTheKeyboard() {

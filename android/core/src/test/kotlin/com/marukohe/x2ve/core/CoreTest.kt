@@ -91,6 +91,16 @@ class CoreTest {
         assertEquals(listOf(1, 2, 3), talk.thread(replies[1]).map { it.floor })
     }
 
+    @Test fun replyRecipients() {
+        val replies = listOf(
+            reply(1, "Me", "hello"), reply(2, "ann", "first"), reply(3, "bob", "thanks").copy(parentID = 10),
+            reply(4, "cat", "@somebody @me hello"), reply(5, "dan", "@meow"), reply(6, "Ann", "latest"),
+            reply(7, "Bob", "unrelated"), reply(8, "eve", "thanks @ME"), reply(9, "me", "again"),
+            reply(10, "cat", "@me next"), reply(11, "cat", "other"), reply(12, "", "unknown"),
+        )
+        assertEquals(listOf(3, 8, 10, 5, 6), Conversation(replies.reversed()).recipients("me").map { it.floor })
+    }
+
     @Test fun threadRows() {
         val first = listOf(
             reply(1, "ann", "First"), reply(2, "bob", "Second"), reply(3, "cat", "@ann to floor 1"),
@@ -235,8 +245,21 @@ class CoreTest {
         assertEquals(TextEdit(4, 4, "\n2. ", 8, 8), MarkdownEditing.newline("1. a", 4))
         assertEquals(TextEdit(4, 6, "", 4, 4), MarkdownEditing.newline("- a\n- ", 6))
         assertNull(MarkdownEditing.newline("plain", 5))
-        assertEquals("@ann #1 hi", V2EXClient.content("hi", reply(1, "ann", ""), linked = false))
-        assertEquals("@ann\n\n- hi", V2EXClient.content("- hi", reply(1, "ann", ""), linked = true))
+    }
+
+    @Test fun replyContent() {
+        val ann = reply(1, "ann", "")
+        val both = listOf(reply(2, "bob", ""), ann)
+        assertEquals("@ann #1 hi", V2EXClient.content("hi", listOf(ann), linked = false))
+        assertEquals("@ann hi", V2EXClient.content("hi", listOf(ann), linked = true))
+        assertEquals("@ann\n\n- hi", V2EXClient.content("- hi", listOf(ann), linked = true))
+        for (linked in listOf(true, false)) {
+            assertEquals("hi", V2EXClient.content("hi", emptyList(), linked))
+            assertEquals("@bob @ann hi", V2EXClient.content("hi", both, linked))
+            for (block in listOf("- hi", "1. hi", "> hi", "## hi", "```\nhi\n```")) {
+                assertEquals("@bob @ann\n\n$block", V2EXClient.content(block, both, linked))
+            }
+        }
     }
 
     @Test fun dailyReward() {
