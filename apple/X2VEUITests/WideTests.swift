@@ -16,8 +16,9 @@ final class WideTests: XCTestCase {
 
     private func launch(_ route: String? = nil) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
+        // Empty values hide what earlier tests saved, such as a list that exists on the mock site only.
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
-                               "-account", "", "-blocked", "()", "-replyStyle", "tree"]
+                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", "", "-feed", "", "-replyStyle", "tree"]
         app.launch()
     }
 
