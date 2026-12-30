@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -174,22 +176,24 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
     store.problem?.let { Problem(it) { store.problem = null } }
 }
 
-/** Once the keyboard is hidden, floor actions such as blocking are available even with the bar open. */
+/** The first tap ends editing even with a hardware keyboard. Later taps can reach the floor actions. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Modifier.hidesKeyboard(state: ReplyState): Modifier {
-    if (!WindowInsets.isImeVisible && !state.isSending) return this
+    val isKeyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     return pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-            if (!state.isActive) return@awaitEachGesture
+            if (!state.isActive || (!state.isFocused && !isKeyboardVisible && !state.isSending)) return@awaitEachGesture
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                 if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
                 if (!change.pressed) {
                     change.consume()
                     state.opening = 0
+                    focusManager.clearFocus()
                     keyboard?.hide()
                     state.keyboardHidden()
                     break

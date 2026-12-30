@@ -90,6 +90,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
         private set
     var isActive by mutableStateOf(false)
         private set
+    var isFocused by mutableStateOf(false)
     /** Counts requests for the keyboard. Zero once it is there to stay. */
     var opening by mutableIntStateOf(0)
     var isSending by mutableStateOf(false)
@@ -162,6 +163,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     fun close() {
         opening = 0
         isActive = false
+        isFocused = false
         isPreviewing = false
         error = null
         choosing = false
@@ -267,7 +269,6 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
     val keyboard = LocalSoftwareKeyboardController.current
     val isKeyboardVisible by rememberUpdatedState(WindowInsets.isImeVisible)
     val latestOpened by rememberUpdatedState(opened)
-    var isFocused by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
     LaunchedEffect(state.opening) {
@@ -276,7 +277,7 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
         // With a hardware keyboard it never comes, so give up after a while.
         var steady = 0
         for (step in 0 until 25) {
-            if (isKeyboardVisible && isFocused) { if (++steady == 4) break }
+            if (isKeyboardVisible && state.isFocused) { if (++steady == 4) break }
             else { steady = 0; if (step % 5 == 0) { focus.requestFocus(); keyboard?.show() } }
             delay(80)
         }
@@ -302,7 +303,7 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
     val shape = RoundedCornerShape(22.dp)
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(6.dp, shape, ambientColor = Color(0x50000000), spotColor = Color(0x50000000))
         .background(Palette.card, shape).border(0.7.dp, Palette.line, shape).clip(shape).animateContentSize()) {
-        val showsTarget = state.recipients.isNotEmpty() || !isFocused
+        val showsTarget = state.recipients.isNotEmpty() || !state.isFocused
         if (showsTarget) Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             val target = when (state.recipients.size) {
                 0 -> tr("Reply")
@@ -331,7 +332,7 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
         BasicTextField(state.field,
             // Stays in place under the preview, so the keyboard stays too.
             (if (state.isPreviewing) Modifier.height(0.dp) else Modifier).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = top, bottom = 8.dp)
-                .focusRequester(focus).onFocusChanged { isFocused = it.isFocused }.semantics { contentDescription = label }
+                .focusRequester(focus).onFocusChanged { state.isFocused = it.isFocused }.semantics { contentDescription = label }
                 .onPreviewKeyEvent { event ->
                     (event.key == Key.Enter && event.isCtrlPressed).also { if (it && event.type == KeyEventType.KeyDown) state.send() }
                 },

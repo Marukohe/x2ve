@@ -4,11 +4,16 @@ package com.marukohe.x2ve
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -20,6 +25,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,6 +42,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.marukohe.x2ve.core.ReplyStyle
+import kotlinx.coroutines.awaitCancellation
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -370,6 +377,45 @@ class AccountTest {
         tap("收起键盘")
         rule.waitUntil(10_000) { !isKeyboardVisible }
         rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }  // Empty, so it is a round button again
+    }
+
+    /** Keep real text field focus without opening an IME or changing the device's keyboard settings. */
+    @Test fun tappingTheTopicWithAHardwareKeyboard() {
+        launch(Route.Topic(7))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null && !isKeyboardVisible }
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                InterceptPlatformTextInput({ _, _ -> awaitCancellation() }) {
+                    CompositionLocalProvider(LocalSoftwareKeyboardController provides null) {
+                        X2VETheme { TopicScreen(7, isRoot = true) }
+                    }
+                }
+            }
+        }
+        see("第 1 楼的操作")
+        fun beginWriting() {
+            tap("写回复")
+            rule.waitUntilAtLeastOneExists(hasSetTextAction() and isFocused(), 10_000)
+            assertFalse(isKeyboardVisible)
+        }
+        fun tapFloor() = rule.onNode(hasContentDescription("第 1 楼的操作")).performTouchInput { click() }
+
+        beginWriting()
+        tapFloor()
+        rule.waitUntilDoesNotExist(hasSetTextAction(), 10_000)
+        rule.onNode(hasText("屏蔽 ann")).assertDoesNotExist()
+
+        beginWriting()
+        val editor = field("写回复")
+        editor.performTextReplacement("draft")
+        tapFloor()
+        editor.assertIsNotFocused()
+        assertEquals("draft", text(editor))
+        rule.onNode(hasText("屏蔽 ann")).assertDoesNotExist()
+        tapFloor()
+        see("屏蔽 ann")
     }
 
     /** The sheet that is closing must not take the keyboard away again. */
