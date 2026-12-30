@@ -425,6 +425,45 @@ final class AccountTests: XCTestCase {
         XCTAssertNotEqual(editor.value as? String, "- thanks\n- all")
     }
 
+    /// In a wide window the list opens above the bar and covers neither the text nor whom it goes to.
+    func testPeopleListLeavesBarFree() async throws {
+        let screen = XCUIScreen.main.screenshot().image.size
+        try XCTSkipIf(min(screen.width, screen.height) < 700)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        openAnswer(201, floor: 4)
+        editor.typeText("same here")
+        let isPerson = NSPredicate(format: "label MATCHES %@", "#\\d+ \\w+：.*")
+        for (name, orientation) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
+            XCUIDevice.shared.orientation = orientation
+            sleep(2)
+            // Where the bar will be under the list. Behind the list, its position is reported as it was with the keyboard.
+            if app.keyboards.firstMatch.exists { tap("收起键盘") }
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), name)
+            sleep(1)
+            let bar = target.frame.minY
+            XCTAssertLessThan(bar, editor.frame.minY, name)
+            editor.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), name)
+            sleep(1)
+            shot("people-list-\(name)-0-writing")
+            openPeople()
+            shot("people-list-\(name)-1-open")
+            // It must stay as it is, with everybody in it.
+            for _ in 0..<3 {
+                let list = app.scrollViews.containing(isPerson).firstMatch.frame
+                let rows = app.buttons.matching(isPerson).allElementsBoundByIndex.map(\.frame)
+                XCTAssertEqual(rows.count, 6, name)
+                XCTAssertLessThanOrEqual(list.maxY, bar, name)
+                XCTAssertGreaterThan(list.maxY, bar - 60, name)
+                XCTAssertLessThan(list.height, 440, name)
+                XCTAssertTrue(rows.allSatisfy { list.insetBy(dx: -1, dy: -1).contains($0) }, "\(name) \(list) \(rows)")
+            }
+            closePeople()
+            XCTAssertEqual(editor.value as? String, "same here", name)
+        }
+    }
+
     /// Writing first, then adding and removing people. The last one left is answered as if chosen alone.
     func testAddPeopleWhileWriting() async throws {
         openAnswer(7, floor: 2)

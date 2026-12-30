@@ -275,6 +275,8 @@ struct ReplyBar: View {
     /// Set while signed out: asks to sign in instead of writing.
     let signIn: (() -> Void)?
     @State private var previewHeight: CGFloat = 60
+    /// How far the button to add people is from the top of the window.
+    @State private var chooseTop: CGFloat = 0
     private static let buttonSize = Platform.size(44, mac: 32)
     /// Right from the start on a phone, so the bar is not laid out twice while the topic slides in.
     @State private var width = Layout.shared.textWidth + 16
@@ -365,7 +367,9 @@ struct ReplyBar: View {
                 .frame(width: 44, height: 36).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(state.isSending).accessibilityLabel(tr("Add people"))
-        .widePopover(isPresented: isChoosing, width: 340) { PeopleList(state: state) }
+        // Above the bar: beside the button it would cover the text and the names.
+        .widePopover(isPresented: isChoosing, arrowEdge: .bottom, width: 340) { PeopleList(state: state, room: chooseTop - 80) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chooseTop = $0 }
         .narrowSheet(isPresented: isChoosing) { PeopleList(state: state).sheetStyle().presentationDetents([.medium, .large]) }
     }
 
@@ -410,6 +414,8 @@ private extension Reply {
 /// Everyone in the topic, to be answered together. A choice counts at once, so closing it in any way keeps it.
 private struct PeopleList: View {
     let state: ReplyState
+    /// How high a popover can be. A higher one would be cut off in a small window, or until the keyboard is gone.
+    var room = CGFloat.infinity
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPopover) private var isPopover
 
@@ -424,7 +430,7 @@ private struct PeopleList: View {
             if isPopover {
                 // A popover is as high as its content, and a scrolling list has no height of its own.
                 ScrollView { rows.padding(.vertical, 6) }.scrollBounceBehavior(.basedOnSize)
-                    .frame(height: min(CGFloat(state.candidates.count) * Self.rowHeight + 12, 420))
+                    .frame(height: min(CGFloat(state.candidates.count) * Self.rowHeight + 12, 420, max(room, 120)))
             } else {
                 ScrollView { rows.cardSurface().padding(.horizontal, 18).padding(.bottom, 30) }
             }

@@ -59,9 +59,11 @@ extension View {
 
     /// Actions open beside what was tapped in wide windows. Narrow ones show the same content in `narrowSheet`.
     /// Both stay attached at all times, since switching between them would rebuild the page.
-    func widePopover(isPresented: Binding<Bool>, anchor: CGRect? = nil, width: CGFloat = 270, @ViewBuilder content: @escaping () -> some View) -> some View {
-        popover(isPresented: isPresented.when(Layout.shared.isWide), attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds)) {
+    /// `arrowEdge` is the side of the popover that faces the button, for example `.bottom` to open above it; otherwise the system picks one.
+    func widePopover(isPresented: Binding<Bool>, anchor: CGRect? = nil, arrowEdge: Edge? = nil, width: CGFloat = 270, @ViewBuilder content: @escaping () -> some View) -> some View {
+        popover(isPresented: isPresented.when(Layout.shared.isWide), attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds), arrowEdge: arrowEdge) {
             content().environment(\.isPopover, true).frame(width: width).fixedSize(horizontal: false, vertical: true)
+                .background(KeyboardIgnorer())
                 .presentationCompactAdaptation(.popover)
         }
     }
@@ -80,6 +82,22 @@ extension View {
 
     /// A sheet exactly as high as its content: at the bottom of a phone, a small card in the middle of a wide window.
     func sheetHeight(_ height: CGFloat) -> some View { modifier(SheetHeight(height: height)) }
+}
+
+/// Popovers stay clear of the keyboard by themselves. Their content also keeps room for it, and after the device was turned
+/// with the keyboard up it does so even without a keyboard, which makes the popover change its size over and over.
+private struct KeyboardIgnorer: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            let responders = sequence(first: self as UIResponder, next: \.next)
+            responders.lazy.compactMap { $0 as? UIHostingController<AnyView> }.first?.safeAreaRegions = .container
+        }
+    }
 }
 
 private struct SheetHeight: ViewModifier {
