@@ -26,3 +26,11 @@ Interface text lives in `app/src/main/assets/strings.json`, keyed by the English
 ## Icons
 
 Icons come from [Material Symbols](https://github.com/google/material-design-icons) (Apache License 2.0). `res/font/symbols.ttf` holds only those in use. After naming a new one in code, run `scripts/icons.py`, which says at its top what it needs.
+
+## Topic search
+
+In the sidebar, tap the magnifier. Typing filters nodes locally. Press Search or tap the topic search
+row to send the trimmed query to sov2ex.com, without V2EX cookies. Choosing a node for a new topic
+only filters nodes. Results can be sorted by relevance or date, up to 1,000 topics. On a tablet they
+appear in the list column. Blocked authors are hidden, but the index does not identify the authors of
+matching reply excerpts.

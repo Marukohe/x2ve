@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,13 +79,30 @@ fun NodesSheet(close: () -> Unit, choose: ((NodeRef) -> Unit)? = null) {
         }
     }
     Sheet(if (choose == null) tr("All nodes") else tr("Choose a node"), close, isTall = true) { sheet ->
-        val label = tr("Search nodes")
+        val label = if (choose == null) tr("Search nodes and topics") else tr("Search nodes")
+        val words = if (choose == null) query.trim() else ""
+        fun searchTopics() {
+            if (choose != null) return
+            val submitted = field.text.toString().trim()
+            if (submitted.isNotEmpty()) sheet.close { app.show(Route.Search(submitted)) }
+        }
         Row(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp).clip(CircleShape).background(Palette.card).heightIn(min = 46.dp).padding(horizontal = 14.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Symbol("search", 20, Palette.soft)
             BasicTextField(field, Modifier.weight(1f).semantics { contentDescription = label }, textStyle = font(16).copy(color = Palette.ink), lineLimits = TextFieldLineLimits.SingleLine,
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false), cursorBrush = SolidColor(Palette.accent),
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false,
+                    imeAction = if (choose == null) ImeAction.Search else ImeAction.Done),
+                onKeyboardAction = { searchTopics() }, cursorBrush = SolidColor(Palette.accent),
                 decorator = { inner -> Box { if (query.isEmpty()) Text(label, color = Palette.soft, style = font(16)); inner() } })
+        }
+        if (words.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 12.dp).clip(cardShape).background(Palette.card)
+                .clickable(role = Role.Button) { searchTopics() }.heightIn(min = 50.dp).padding(horizontal = 16.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Symbol("search", 20, Palette.soft)
+                Text(tr("Search topics for “%s”", words), Modifier.weight(1f), color = Palette.ink, style = font(16), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Symbol("chevron_right", 18, Palette.soft)
+            }
         }
         val failure = error
         when {
