@@ -462,6 +462,27 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.last?.contains(#""content": "@bob @ann both of you", "parent": """#) == true, "\(log)")
     }
 
+    /// The list shows ann with another reply than the one being answered. Taking her away and back must not change the floor.
+    func testAnsweredFloorStays() async throws {
+        openAnswer(201, floor: 5)
+        XCTAssertTrue(target.label.hasPrefix("#5 ann："), target.label)
+        openPeople()
+        person("bob").tap()
+        person("ann").tap()
+        XCTAssertFalse(person("ann").isSelected)
+        person("ann").tap()
+        person("bob").tap()
+        XCTAssertTrue(person("ann").isSelected)
+        closePeople()
+        XCTAssertTrue(target.label.hasPrefix("#5 ann："), target.label)
+        editor.typeText("yes")
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@ann yes", "parent": "306""#) == true, "\(log)")
+    }
+
     /// Sheets of fixed height must come back down if the system makes them fill the screen.
     func testSheetKeepsHeight() {
         app.launchEnvironment["X2VE_TALL_SHEET"] = "1"
