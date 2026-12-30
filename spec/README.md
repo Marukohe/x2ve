@@ -29,6 +29,7 @@ HTML content is converted to blocks. Clients render only blocks and never use a 
 - `code{text}` `image{url,link?}` `table{rows:[[spans]]}` `divider`
 - `span{text, bold?, italic?, code?, strike?, link?}`; omit fields that are false or empty
 - Collapse whitespace by HTML rules; `<br>` becomes `\n`; code blocks keep their original whitespace
+- Code blocks wrap long lines to the available width, also inside nested replies, and break a string without spaces anywhere. They never scroll sideways or widen the page. Line breaks, indentation, the fixed-width font and text selection stay. Tables do scroll sideways.
 - Images inside paragraphs become separate blocks; link and image addresses are made absolute; an `iframe` becomes a link paragraph
 - A text selection can span adjacent paragraphs, headings, lists and quotes
 
