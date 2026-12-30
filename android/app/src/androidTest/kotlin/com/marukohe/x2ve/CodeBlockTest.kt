@@ -22,6 +22,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -105,5 +107,7 @@ class CodeBlockTest {
         }
         val range = rule.onNode(horizontalScroll).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
         assertTrue(range.maxValue() > 0f)
+        rule.onNode(horizontalScroll).performTouchInput { swipeLeft() }
+        rule.waitUntil(5_000) { range.value() > 0f }
     }
 }

@@ -17,7 +17,14 @@ scripts/test.sh                  # Interface tests on the connected device
 `scripts/test.sh` signs in and acts only against `../apple/scripts/mock-v2ex.py`; never test actions on the real site. The tests leave pictures in the app's external files, in `shots`.
 
 `CodeBlockTest` uses local examples to check wrapping in topics and nested replies, including indented
-code and long strings without spaces. It captures both appearances and checks that wide tables still scroll.
+code and long strings without spaces. It captures both appearances and swipes a wide table to check scrolling.
+`AccountTest` also opens the mock code topic, long-presses code to select text and scrolls to a nested reply.
+
+For a phone with personal data, use a separate debug application ID and its matching test package.
+Run the installed tests with `am instrument` instead of `scripts/test.sh`, which changes an emulator keyboard
+setting and lets Gradle uninstall the packages. Forward the mock port with `adb reverse`. The instrumentation
+arguments `-e port 8378` (the default) and `-e appearance Light` or `-e appearance Dark` select the loopback
+port and in-app appearance for `AccountTest`. Screenshots capture only the app's Compose window.
 
 Releases are signed when an untracked `keystore.properties` gives `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Keep the key safe: updates must be signed with the same one.
 
