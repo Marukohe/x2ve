@@ -698,6 +698,9 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         search.typeText("python")
+        XCTAssertFalse(app.buttons["search-topics"].exists)
+        search.typeText("\n")  // Nothing to submit here
+        XCTAssertTrue(search.exists)
         shot("compose-node")
         app.staticTexts["节点 0"].firstMatch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 10))
@@ -783,6 +786,105 @@ final class AccountTests: XCTestCase {
         let log = try await get("/log")
         XCTAssertEqual(log.components(separatedBy: "/mission/daily/redeem").count, 2, log)
         for action in ["/unfavorite/node/2", "/unfavorite/node/1", "/favorite/node/1"] { XCTAssertTrue(log.contains("\"" + action), log) }
+    }
+
+    private func result(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    func testSearchTopics() async throws {
+        let screen = XCUIScreen.main.screenshot().image.size, isWide = min(screen.width, screen.height) >= 700
+        if isWide { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch("drawer")
+        tap("登录")
+        signIn()
+        waitForSheetToClose()
+        XCTAssertTrue(app.buttons["账号"].firstMatch.waitForExistence(timeout: 10))
+        tap("搜索")
+        let field = app.textFields["搜索节点和主题"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("lamp")
+        XCTAssertTrue(app.buttons["search-topics"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("search-sheet")
+        var log = try await get("/log")
+        XCTAssertFalse(log.contains("/api/search"), log)  // Nothing leaves the device while typing
+        field.typeText("\n")
+        XCTAssertTrue(result("Topic 0 about lamp").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["搜索结果由 sov2ex.com 提供"].exists)
+        XCTAssertTrue(result("回复 · A reply with lamp in it").exists)
+        XCTAssertTrue(result("Some lamp & more <b>").exists)
+        sleep(1)
+        shot("search")
+        app.buttons["最新"].tap()
+        let first = result("New 0 about lamp"), last = result("New 24 about lamp")
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        // On an iPad the list is on the left, beside the page.
+        func swipe(_ from: CGFloat, _ to: CGFloat) {
+            let x = isWide ? result("about lamp").frame.midX / app.frame.width : 0.5
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)))
+        }
+        for _ in 0..<15 where !last.exists { swipe(0.8, 0.3) }
+        XCTAssertTrue(last.exists)
+        shot("search-end")
+        for _ in 0..<15 where !(first.exists && first.isHittable) { swipe(0.4, 0.9) }
+        first.tap()
+        see("Body of the topic")
+        sleep(1)
+        shot("search-topic")
+        if !isWide { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        log = try await get("/log")
+        let asked = log.split(separator: "\n").filter { $0.contains("/api/search") }
+        XCTAssertEqual(asked.count, 3, log)  // Coming back does not search again
+        XCTAssertTrue(asked.allSatisfy { $0.contains(#""q": "lamp""#) && $0.contains(#""cookie": null"#) }, log)
+        XCTAssertTrue(asked[0].contains(#""sort": "sumup", "start": "0""#), log)
+        XCTAssertTrue(asked[2].contains(#""sort": "created", "start": "20""#), log)
+        if isWide { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    func testSearchProblems() async throws {
+        launch("search/nothing")
+        see("没有找到相关主题")
+        shot("search-nothing")
+        for (words, problem) in [("busy", "请求太频繁，过一会儿再试"), ("broken", "搜索暂时不可用，过一会儿再试"), ("offline", "连不上 sov2ex.com，请检查网络")] {
+            app.terminate()
+            launch("search/" + words)
+            see(problem)
+            shot("search-" + words)
+            if words == "offline" { continue }
+            tap("重试")
+            XCTAssertTrue(result("Topic 0 about \(words)").waitForExistence(timeout: 10), words)
+        }
+
+        // The next page fails once.
+        app.terminate()
+        launch("search/halfway")
+        XCTAssertTrue(result("Topic 0 about halfway").waitForExistence(timeout: 10))
+        for _ in 0..<12 where !(app.buttons["重试"].exists && app.buttons["重试"].isHittable) { app.swipeUp() }
+        see("搜索暂时不可用，过一会儿再试")
+        shot("search-halfway")
+        tap("重试")
+        for _ in 0..<5 where !result("Topic 24 about halfway").exists { app.swipeUp() }
+        XCTAssertTrue(result("Topic 24 about halfway").exists)
+
+        // The answer in the first order comes last.
+        app.terminate()
+        launch("search/slow")
+        tap("最新")
+        XCTAssertTrue(result("New 0 about slow").waitForExistence(timeout: 10))
+        sleep(5)
+        XCTAssertTrue(result("New 0 about slow").exists)
+        XCTAssertFalse(result("Topic 0 about slow").exists)
+
+        XCTAssertTrue(result("New 1 about slow").exists)
+        app.terminate()
+        app.launchArguments = app.launchArguments.map { $0 == "()" ? "(spammer)" : $0 }
+        app.launchEnvironment["X2VE_ROUTE"] = "search/lamp"
+        app.launch()
+        XCTAssertTrue(result("Topic 2 about lamp").waitForExistence(timeout: 10))
+        XCTAssertFalse(result("Topic 1 about lamp").exists)
     }
 
     func testShare() {

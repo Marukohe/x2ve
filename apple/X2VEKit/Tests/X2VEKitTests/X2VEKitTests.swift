@@ -340,4 +340,115 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(try PageParser.releaseNotes(page), ["First change", "Second"])
         XCTAssertEqual(try PageParser.releaseNotes("<p>Other page</p>"), [])
     }
+
+    func testSearch() throws {
+        let answer = #"{"total":21,"hits":[{"_source":{"id":5,"title":"A & b","content":"x","member":"ann","replies":3,"created":"2026-01-02T03:04:05"},"highlight":{"title":["A & <em>b</em>"],"reply_list.content":["one\r\n<em>b</em> two"]}},{"_source":{"id":6,"title":"Plain  <i>","content":"Body"}},{"_source":{"id":7,"title":"A long title with lamp in it"},"highlight":{"title":["title with <em>lamp</em>"],"content":["<<em>lamp</em>> & <b>"],"reply_list.content":["x"]}}]}"#
+        let page = try TopicSearch.parse(Data(answer.utf8), from: 0)
+        XCTAssertEqual(page.next, 20)
+        XCTAssertEqual(page.hits[0].title, [.init(text: "A & ", isMatch: false), .init(text: "b", isMatch: true)])
+        XCTAssertEqual(page.hits[0].excerpt.map(\.text), ["one ", "b", " two"])
+        XCTAssertTrue(page.hits[0].isReply)
+        XCTAssertEqual(page.hits[0].date, Date(timeIntervalSince1970: 1_767_323_045))
+        XCTAssertEqual(page.hits[1].title.map(\.text), ["Plain <i>"])
+        XCTAssertEqual(page.hits[1].excerpt.map(\.text), ["Body"])
+        XCTAssertFalse(page.hits[1].isReply)
+        XCTAssertEqual(page.hits[2].title.map(\.text), ["A long ", "title with ", "lamp", " in it"])  // Only a part of it came back marked
+        XCTAssertEqual(page.hits[2].excerpt.map(\.text), ["<", "lamp", "> & <b>"])
+        XCTAssertFalse(page.hits[2].isReply)
+        XCTAssertNil(try TopicSearch.parse(Data(answer.utf8), from: 20).next)
+        XCTAssertThrowsError(try TopicSearch.parse(Data("<html>".utf8), from: 0))
+        XCTAssertTrue(TopicSearch.address("c++ 动画&x", order: .newest, from: 20).absoluteString.contains("q=c%2B%2B%20%E5%8A%A8%E7%94%BB%26x&sort=created&"))
+        // The service refuses to go past the first thousand.
+        let many = Data(answer.replacingOccurrences(of: #""total":21"#, with: #""total":5000"#).utf8)
+        XCTAssertEqual(try TopicSearch.parse(many, from: 960).next, 980)
+        XCTAssertNil(try TopicSearch.parse(many, from: 980).next)
+    }
+
+    /// Answers questions when the test says so.
+    @MainActor
+    private final class Service {
+        private(set) var asked: [(order: SearchOrder, from: Int)] = []
+        private var waiting: [Int: CheckedContinuation<SearchPage, Error>] = [:]
+
+        func find(_ order: SearchOrder, _ from: Int) async throws -> SearchPage {
+            asked.append((order, from))
+            let number = asked.count - 1
+            return try await withCheckedThrowingContinuation { waiting[number] = $0 }
+        }
+        func wait(for count: Int) async { while waiting.count < count { await Task.yield() } }
+        func answer(_ number: Int, _ ids: [Int], next: Int? = nil) {
+            waiting[number]!.resume(returning: SearchPage(hits: ids.map {
+                SearchHit(id: $0, title: [], excerpt: [], isReply: false, author: "", replies: 0, date: nil)
+            }, next: next))
+        }
+        func fail(_ number: Int, _ error: Error) { waiting[number]!.resume(throwing: error) }
+    }
+
+    @MainActor
+    func testSearchAnswersOutOfOrder() async {
+        let service = Service(), results = SearchResults("x") { _, order, from in try await service.find(order, from) }
+        // An answer to an earlier order comes last.
+        let first = Task { await results.open(.relevance) }
+        await service.wait(for: 1)
+        let second = Task { await results.open(.newest) }
+        await service.wait(for: 2)
+        service.answer(1, [5, 6], next: 20)
+        await second.value
+        service.answer(0, [1, 2])
+        await first.value
+        XCTAssertEqual(results.hits.map(\.id), [5, 6])
+        await results.open(.newest)
+        XCTAssertEqual(service.asked.count, 2)
+
+        // A page that was asked for before a refresh does not follow the new results, and theirs loads.
+        let old = Task { await results.loadMore() }
+        await service.wait(for: 3)
+        let refresh = Task { await results.search(.newest) }
+        await service.wait(for: 4)
+        service.answer(3, [7, 8], next: 20)
+        await refresh.value
+        let new = Task { await results.loadMore() }
+        await service.wait(for: 5)
+        service.answer(2, [9])
+        await old.value
+        XCTAssertEqual(results.hits.map(\.id), [7, 8])
+        service.answer(4, [8, 10])
+        await new.value
+        XCTAssertEqual(results.hits.map(\.id), [7, 8, 10])
+        XCTAssertNil(results.more)
+    }
+
+    @MainActor
+    func testSearchFailures() async {
+        let service = Service(), results = SearchResults("x") { _, order, from in try await service.find(order, from) }
+        func run(_ number: Int, _ action: @escaping @MainActor () async -> Void, then: () -> Void) async {
+            let task = Task { await action() }
+            await service.wait(for: number + 1)
+            then()
+            await task.value
+        }
+        await run(0, { await results.open(.relevance) }) { service.answer(0, [1], next: 20) }
+        // The next page can be asked for again.
+        await run(1, { await results.loadMore() }) { service.fail(1, V2EXError.server(500)) }
+        XCTAssertEqual(results.moreError, .server(500))
+        XCTAssertNotNil(results.more)
+        await run(2, { await results.loadMore() }) { service.answer(2, [2], next: 40) }
+        XCTAssertNil(results.moreError)
+        XCTAssertEqual(results.hits.map(\.id), [1, 2])
+        // A failed refresh keeps what is there; another order does not show the wrong results.
+        await run(3, { await results.search(.relevance) }) { service.fail(3, V2EXError.offline) }
+        XCTAssertEqual(results.error, .offline)
+        XCTAssertEqual(results.hits.count, 2)
+        await run(4, { await results.open(.newest) }) { service.fail(4, V2EXError.rateLimited) }
+        XCTAssertEqual(results.error, .rateLimited)
+        XCTAssertTrue(results.hits.isEmpty)
+        // Back to the first order, whose results are gone.
+        await run(5, { await results.open(.relevance) }) { service.answer(5, [3]) }
+        XCTAssertNil(results.error)
+        XCTAssertEqual(results.hits.map(\.id), [3])
+        // Leaving the screen is no failure.
+        await run(6, { await results.open(.newest) }) { service.fail(6, CancellationError()) }
+        XCTAssertNil(results.error)
+        XCTAssertFalse(results.loaded)
+    }
 }

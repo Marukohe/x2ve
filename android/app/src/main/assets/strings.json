@@ -101,6 +101,10 @@
     "zh-Hans": "返回",
     "zh-Hant": "返回"
   },
+  "Best match": {
+    "zh-Hans": "最相关",
+    "zh-Hant": "最相關"
+  },
   "Block %s": {
     "zh-Hans": "屏蔽 %s",
     "zh-Hant": "封鎖 %s"
@@ -128,6 +132,10 @@
   "Cannot reach V2EX. Check your network": {
     "zh-Hans": "连不上 V2EX，请检查网络",
     "zh-Hant": "連不上 V2EX，請檢查網路"
+  },
+  "Cannot reach sov2ex.com. Check your network": {
+    "zh-Hans": "连不上 sov2ex.com，请检查网络",
+    "zh-Hant": "連不上 sov2ex.com，請檢查網路"
   },
   "Choose a node": {
     "zh-Hans": "选择节点",
@@ -216,10 +224,6 @@
   "Favorites": {
     "zh-Hans": "收藏",
     "zh-Hant": "收藏"
-  },
-  "Find a node": {
-    "zh-Hans": "查找节点",
-    "zh-Hant": "尋找節點"
   },
   "Flat": {
     "zh-Hans": "经典平铺",
@@ -333,9 +337,17 @@
     "zh-Hans": "新主题",
     "zh-Hant": "新主題"
   },
+  "Newest": {
+    "zh-Hans": "最新",
+    "zh-Hant": "最新"
+  },
   "No matching node": {
     "zh-Hans": "没有找到这个节点",
     "zh-Hant": "沒有找到這個節點"
+  },
+  "No matching topic": {
+    "zh-Hans": "没有找到相关主题",
+    "zh-Hant": "沒有找到相關主題"
   },
   "No nodes here yet": {
     "zh-Hans": "还没有收藏节点",
@@ -485,13 +497,33 @@
     "zh-Hans": "已向 V2EX 举报",
     "zh-Hant": "已向 V2EX 檢舉"
   },
+  "Results from sov2ex.com": {
+    "zh-Hans": "搜索结果由 sov2ex.com 提供",
+    "zh-Hant": "搜尋結果由 sov2ex.com 提供"
+  },
   "Retry": {
     "zh-Hans": "重试",
     "zh-Hant": "重試"
   },
+  "Search": {
+    "zh-Hans": "搜索",
+    "zh-Hant": "搜尋"
+  },
+  "Search is not available right now. Try again later": {
+    "zh-Hans": "搜索暂时不可用，过一会儿再试",
+    "zh-Hant": "搜尋暫時無法使用，過一會兒再試"
+  },
   "Search nodes": {
     "zh-Hans": "搜索节点",
     "zh-Hant": "搜尋節點"
+  },
+  "Search nodes and topics": {
+    "zh-Hans": "搜索节点和主题",
+    "zh-Hant": "搜尋節點和主題"
+  },
+  "Search topics for “%s”": {
+    "zh-Hans": "搜索包含“%s”的主题",
+    "zh-Hant": "搜尋包含「%s」的主題"
   },
   "Send": {
     "zh-Hans": "发送",

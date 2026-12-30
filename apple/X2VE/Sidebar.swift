@@ -21,7 +21,7 @@ struct Sidebar: View {
                 HStack {
                     Text("x2ve").font(.app(24, .semibold)).foregroundStyle(Color.ink)
                     Spacer()
-                    RoundButton(icon: "magnifyingglass", label: tr("Find a node")) { app.showsNodes = true }
+                    RoundButton(icon: "magnifyingglass", label: tr("Search")) { app.showsNodes = true }
                 }
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
             }

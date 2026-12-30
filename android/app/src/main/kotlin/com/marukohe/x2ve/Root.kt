@@ -143,6 +143,7 @@ private fun Columns(hasRoom: Boolean) {
                 key(list ?: app.feed) {
                     when (list) {
                         is Route.Node -> FeedScreen(Feed.Node(list.node), true, menu)
+                        is Route.Search -> SearchScreen(list, true, menu)
                         Route.Favorites -> FeedScreen(Feed.Favorites, true, menu)
                         Route.Notifications -> NotificationsScreen(true, menu)
                         else -> FeedScreen(app.feed, true, menu)
@@ -192,6 +193,7 @@ private fun Pages(stack: List<Route>) {
                 Route.Home -> key(app.feed) { FeedScreen(app.feed, false) { MenuButton() } }
                 is Route.Topic -> TopicScreen(route.id, isRoot)
                 is Route.Node -> FeedScreen(Feed.Node(route.node), false, back)
+                is Route.Search -> SearchScreen(route, false, back)
                 Route.Favorites -> FeedScreen(Feed.Favorites, false, back)
                 Route.Notifications -> NotificationsScreen(false, back)
                 is Route.Member -> MemberScreen(route.name, isRoot)
@@ -207,7 +209,7 @@ private fun Sidebar(modifier: Modifier) {
     Column(modifier.statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 12.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text("x2ve", color = Palette.ink, style = font(24, FontWeight.SemiBold))
-            RoundButton("search", tr("Find a node")) { app.showsNodes = true }
+            RoundButton("search", tr("Search")) { app.showsNodes = true }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(2.dp)) {
             for (tab in HomeTab.entries) SidebarRow(tab.title, app.list == null && app.feed == Feed.Tab(tab), { choose(Feed.Tab(tab)) }) { Symbol(tab.icon, 22) }

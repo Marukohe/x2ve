@@ -21,6 +21,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -448,6 +451,9 @@ class AccountTest {
         tap("选择节点")
         field("搜索节点").performTextInput("python")
         gone("节点 5")
+        rule.onNode(hasText("搜索包含", substring = true)).assertDoesNotExist()
+        field("搜索节点").performImeAction()
+        assertTrue(searchRequests().isEmpty())
         shot("compose-node")
         tap("节点 0"); gone("搜索节点")
         tap("预览"); see("bold & 50% + b"); shot("compose-preview"); tap("继续编辑")
@@ -464,6 +470,111 @@ class AccountTest {
         val sent = get("/log").trim().lines().filter { "/write" in it }
         assertEquals(2, sent.size)
         assertTrue(sent[1], "\"ok\": true, \"title\": \"Hello\", \"content\": \"**bold** & 50% + b\", \"node\": \"python\", \"syntax\": \"markdown\"" in sent[1])
+    }
+
+    private fun searchRequests() = get("/log").lineSequence().filter { it.isNotBlank() }.map { org.json.JSONObject(it) }
+        .filter { it.getString("path") == "/api/search" }.toList()
+
+    private fun openSearch() {
+        launch()
+        see("Mock topic")
+        if (rule.onAllNodes(hasContentDescription("打开侧栏")).fetchSemanticsNodes().isNotEmpty()) tap("打开侧栏")
+        tap("搜索")
+        see("搜索节点和主题")
+    }
+
+    private fun searchList(words: String) =
+        rule.onNode(hasScrollToKeyAction() and hasAnyDescendant(hasText("about $words", substring = true)))
+
+    private fun scrollToLastResult(words: String) {
+        rule.waitUntil(10_000) {
+            val search = (app.list ?: app.path.firstOrNull()) as? Route.Search
+            search?.results?.state?.value?.hits?.lastOrNull()?.id == 324
+        }
+        searchList(words).performScrollToKey(324)
+        see("24 about $words")
+    }
+
+    @Test fun searchTopics() {
+        openSearch()
+        // The two services share the mock host, so using the site's HTTP client would leak this cookie.
+        client.cookies.import(HOST, "mock=site")
+        val input = field("搜索节点和主题")
+        input.performClick()
+        input.performTextReplacement("   ")
+        input.performImeAction()
+        rule.onNode(hasText("搜索包含", substring = true)).assertDoesNotExist()
+        input.performTextReplacement("python")
+        see("节点 0")
+        see("搜索包含“python”的主题")
+        input.performTextReplacement("  c++  ")
+        see("搜索包含“c++”的主题")
+        shot("search-sheet")
+        assertTrue(searchRequests().isEmpty())
+        input.performImeAction()
+        see("Topic 0 about c++")
+        see("搜索结果由 sov2ex.com 提供")
+        see("Some c++ & more <b>")
+        see("回复 · A reply with c++ in it")
+        shot("search-results")
+        tap("最新")
+        see("New 0 about c++")
+        searchList("c++").performScrollToKey(319)
+        scrollToLastResult("c++")
+        searchList("c++").performScrollToKey(7)
+        tap("New 0 about c++")
+        see("Body of the topic")
+        if (!app.isWide) tap("返回")
+        see("New 0 about c++")
+        val requests = searchRequests()
+        assertEquals(listOf("sumup", "created", "created"), requests.map { it.getString("sort") })
+        assertEquals(listOf(0, 0, 20), requests.map { it.getInt("start") })
+        assertTrue(requests.all { it.getString("q") == "c++" && it.isNull("cookie") })
+    }
+
+    @Test fun searchFailuresAndRetry() {
+        openSearch()
+        field("搜索节点和主题").performTextReplacement("halfway")
+        tap("搜索包含“halfway”的主题")
+        see("Topic 0 about halfway")
+        searchList("halfway").performScrollToKey(319)
+        see("搜索暂时不可用，过一会儿再试")
+        see("Topic 19 about halfway")
+        tap("重试")
+        scrollToLastResult("halfway")
+        assertEquals(listOf(0, 20, 20), searchRequests().map { it.getInt("start") })
+
+        fun search(words: String) = instrumentation.runOnMainSync { app.show(Route.Search(words)) }
+        search("nothing")
+        see("没有找到相关主题")
+        rule.onNode(hasText("重试")).assertDoesNotExist()
+        search("busy")
+        see("请求太频繁，过一会儿再试")
+        tap("重试")
+        see("Topic 0 about busy")
+        search("broken")
+        see("搜索暂时不可用，过一会儿再试")
+        tap("重试")
+        see("Topic 0 about broken")
+        search("offline")
+        see("连不上 sov2ex.com，请检查网络")
+        see("重试")
+    }
+
+    @Test fun searchOrderAndBlockedAuthors() {
+        launch()
+        see("Mock topic")
+        instrumentation.runOnMainSync {
+            account.block("spammer")
+            app.show(Route.Search("slow"))
+        }
+        rule.waitUntil(10_000) { searchRequests().isNotEmpty() }
+        tap("最新")
+        see("New 0 about slow")
+        Thread.sleep(4500) // The mock's first answer takes four seconds.
+        see("New 2 about slow")
+        rule.onNode(hasText("New 1 about slow")).assertDoesNotExist()
+        rule.onNode(hasText("Topic 0 about slow")).assertDoesNotExist()
     }
 
     @Test fun memberPageAndBlocking() {

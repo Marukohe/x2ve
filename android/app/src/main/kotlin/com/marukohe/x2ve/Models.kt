@@ -13,6 +13,7 @@ import com.marukohe.x2ve.core.Feed
 import com.marukohe.x2ve.core.HomeTab
 import com.marukohe.x2ve.core.NodeRef
 import com.marukohe.x2ve.core.ReplyStyle
+import com.marukohe.x2ve.core.SearchResults
 import com.marukohe.x2ve.core.Storage
 import com.marukohe.x2ve.core.TopicSummary
 import com.marukohe.x2ve.core.V2EXError
@@ -33,12 +34,16 @@ sealed interface Route {
     @Serializable data object Home : Route
     @Serializable data class Topic(val id: Int) : Route
     @Serializable data class Node(val node: NodeRef) : Route
+    @Serializable data class Search(val query: String) : Route {
+        // Stay with the route as it moves between the phone stack and the tablet's list column.
+        val results by lazy { SearchResults(query, client.search::find) }
+    }
     @Serializable data object Favorites : Route
     @Serializable data object Notifications : Route
     @Serializable data class Member(val name: String) : Route
 
     /** Shown in the list column of wide windows. */
-    val isList get() = this is Node || this == Favorites || this == Notifications
+    val isList get() = this is Node || this is Search || this == Favorites || this == Notifications
 }
 
 enum class Appearance(private val key: String) {

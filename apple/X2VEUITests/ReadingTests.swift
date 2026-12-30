@@ -180,7 +180,7 @@ final class ReadingTests: XCTestCase {
 
     func testPinNode() {
         launch("nodes")
-        let field = app.textFields["搜索节点"]
+        let field = app.textFields["搜索节点和主题"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("swift")
