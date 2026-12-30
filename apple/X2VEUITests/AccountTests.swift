@@ -610,6 +610,7 @@ final class AccountTests: XCTestCase {
             launch("search/" + words)
             see(problem)
             shot("search-" + words)
+            if words == "offline" { continue }
             tap("重试")
             XCTAssertTrue(result("Topic 0 about \(words)").waitForExistence(timeout: 10), words)
         }

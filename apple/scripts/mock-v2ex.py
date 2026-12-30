@@ -31,10 +31,11 @@ def item(id, title, author):
 LIST = '<div id="Tabs"></div>' + item(7, "Mock topic", "ann") + item(8, "Members only", "ann") + item(9, "Spam topic", "spammer")
 
 def search(query):
-    """Stands in for sov2ex.com. Some words fail the first time they are asked for."""
+    """Stands in for sov2ex.com. "offline" never gets an answer, since the system asks again by itself; other words fail once."""
     words, start, newest = query["q"][0], int(query["from"][0]), query["sort"][0] == "created"
     if words == "nothing": return 200, {"total": 0, "hits": []}
-    status = 0 if words == "offline" else 429 if words == "busy" else 500 if words == "broken" or words == "halfway" and start else 200
+    if words == "offline": return 0, None
+    status = 429 if words == "busy" else 500 if words == "broken" or words == "halfway" and start else 200
     if status != 200 and words not in S["failed"]: S["failed"].append(words); return status, {"message": "failed"}
     if words == "slow" and not newest: time.sleep(4)
     def hit(n):
