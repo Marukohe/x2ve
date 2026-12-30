@@ -102,7 +102,8 @@ struct Sidebar: View {
     }
 
     private func row(_ feed: Feed, @ViewBuilder icon: () -> some View) -> some View {
-        let isSelected = app.feed == feed
+        // Search results, favorites and notifications take the feed's place beside the sidebar.
+        let isSelected = app.list == nil && app.feed == feed
         return Button { app.select(feed) } label: {
             HStack(spacing: size(drawer: 12, column: 10, mac: 8)) {
                 icon().frame(width: size(drawer: 26, column: 24, mac: 22), height: size(drawer: 26, column: 24, mac: 22))
