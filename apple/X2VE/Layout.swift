@@ -63,6 +63,7 @@ extension View {
         popover(isPresented: isPresented.when(Layout.shared.isWide), attachmentAnchor: .rect(anchor.map { .rect($0) } ?? .bounds)) {
             content().environment(\.isPopover, true).frame(width: width).fixedSize(horizontal: false, vertical: true)
                 .presentationCompactAdaptation(.popover)
+                .background(PopoverWatch())
         }
     }
 
@@ -138,6 +139,50 @@ private struct SheetGuard: UIViewControllerRepresentable {
             var top: UIViewController = self
             while let next = top.parent { top = next }
             return top.isBeingDismissed ? nil : top.sheetPresentationController
+        }
+    }
+}
+
+/// The open popover of `widePopover`. Whatever is presented while it is still closing never appears, although SwiftUI takes it for open.
+@MainActor
+enum OpenPopover {
+    fileprivate static weak var controller: UIViewController?
+    fileprivate static var waiting: [() -> Void] = []
+
+    /// For sheets and alerts that something in a popover leads to: opens them once it is gone, or right away if there is none.
+    static func afterClosing(_ present: @escaping () -> Void) {
+        guard controller?.viewIfLoaded?.window == nil else { waiting.append(present); return }
+        waiting = []
+        present()
+    }
+
+    /// Whether any sheet, alert or popover really is on the screen, whatever SwiftUI believes.
+    static var isAnythingPresented: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { $0.rootViewController?.presentedViewController != nil }
+    }
+}
+
+private struct PopoverWatch: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            OpenPopover.controller = self
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            if OpenPopover.controller === self { OpenPopover.controller = nil }
+            let waiting = OpenPopover.waiting
+            OpenPopover.waiting = []
+            for present in waiting { present() }
         }
     }
 }

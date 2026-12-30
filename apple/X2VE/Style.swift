@@ -235,7 +235,7 @@ struct StatusView: View {
         VStack(spacing: 14) {
             Text(title).font(.app(16)).foregroundStyle(Color.soft).multilineTextAlignment(.center)
             if let retry {
-                Button(signIn ? tr("Sign in") : tr("Retry")) { if signIn, let app { app.showsSignIn = true } else { retry() } }
+                Button(signIn ? tr("Sign in") : tr("Retry")) { if signIn, let app { app.askToSignIn() } else { retry() } }
                     .font(.app(15, .medium)).foregroundStyle(Color.ink)
                     .padding(.horizontal, 18).padding(.vertical, 9)
                     .background(Color.subtle, in: Capsule())
