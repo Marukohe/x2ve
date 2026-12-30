@@ -103,7 +103,7 @@ class Conversation(replies: List<Reply> = emptyList()) {
             val author = reply.author.lowercase()
             if (author.isBlank() || author.equals(me, ignoreCase = true)) continue
             val toMe = parent(reply)?.author.equals(me, ignoreCase = true) ||
-                mention.findAll(reply.content.plainText()).any { it.groupValues[1].equals(me, ignoreCase = true) }
+                mention.findAll(reply.content.plainText()).any { it.groupValues[1].trimEnd('.').equals(me, ignoreCase = true) }
             if (toMe) answers[author] = reply else others[author] = reply
         }
         return answers.values.sortedBy { it.floor } + (others - answers.keys).values.sortedBy { it.floor }
