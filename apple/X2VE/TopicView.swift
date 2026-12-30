@@ -240,6 +240,7 @@ struct TopicView: View {
                     // The keyboard's own curve. Moves only as far as needed, and not at all if the reply is in view anyway.
                     withAnimation(.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)) { proxy.scrollTo(id) }
                 }
+                reply.findPeople = { store.conversation.people(besides: account.account?.username) }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
             }
         }

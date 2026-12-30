@@ -198,14 +198,16 @@ public struct V2EXClient: Sendable {
         _ = try await load(action)
     }
 
-    public func reply(_ text: String, topic id: Int, to parent: Reply? = nil) async throws {
+    /// Answers the topic, one reply, or several people at once.
+    public func reply(_ text: String, topic id: Int, to people: [Reply] = []) async throws {
         let page = try await signedInPage("/t/\(id)")
         guard var form = try PageParser.replyForm(page, topic: id) else {
             throw PageParser.problem(page).map(V2EXError.rejected) ?? V2EXError.unreadable
         }
         let linked = form["reply_parent_id"] != nil
-        if linked, let parent { form["reply_parent_id"] = String(parent.id) }
-        form["content"] = Self.content(text, to: parent, linked: linked)
+        // No one reply stands for several people, so the site leaves the parent empty then.
+        if linked, !people.isEmpty { form["reply_parent_id"] = people.count == 1 ? String(people[0].id) : "" }
+        form["content"] = Self.content(text, to: people, linked: linked)
         // The site's own page asks for JSON, which says clearly whether the reply was accepted.
         struct Answer: Decodable { let success: Bool; let message: String? }
         let data = try await load("/t/\(id)", form: form, accept: "application/json")
@@ -218,9 +220,10 @@ public struct V2EXClient: Sendable {
     }
 
     /// With a real parent the name is enough; otherwise the floor number tells readers which reply is meant.
-    static func content(_ text: String, to parent: Reply?, linked: Bool) -> String {
-        guard let parent else { return text }
-        let mention = "@\(parent.author)" + (linked ? "" : " #\(parent.floor)")
+    /// Several people are only named, as on the site.
+    static func content(_ text: String, to people: [Reply], linked: Bool) -> String {
+        guard let first = people.first else { return text }
+        let mention = people.map { "@\($0.author)" }.joined(separator: " ") + (linked || people.count > 1 ? "" : " #\(first.floor)")
         // Lists and the like only work at the start of a line.
         return mention + (MarkdownEditing.startsWithBlock(text) ? "\n\n" : " ") + text
     }
@@ -248,8 +251,8 @@ public struct V2EXClient: Sendable {
     public func previewTopic(_ text: String) async throws -> [Block] { try await preview(["md": text, "topic_content": "1"]) }
 
     /// The reply as the site would show it, from the same renderer its own preview uses.
-    public func previewReply(_ text: String, to parent: Reply? = nil) async throws -> [Block] {
-        try await preview(["text": Self.content(text, to: parent, linked: true), "reply": "1", "topic_content": "1"])
+    public func previewReply(_ text: String, to people: [Reply] = []) async throws -> [Block] {
+        try await preview(["text": Self.content(text, to: people, linked: true), "reply": "1", "topic_content": "1"])
     }
 
     private func preview(_ form: [String: String]) async throws -> [Block] {

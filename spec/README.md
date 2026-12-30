@@ -80,11 +80,18 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 | Favorite, report | GET the address found on the topic page: `/favorite`, `/unfavorite` or `/report` + `/topic/{id}?once=` |
 | Favorite node | GET the address found on the node page: `/favorite` or `/unfavorite` + `/node/{number}?once=` |
 | Daily reward | GET `/mission/daily/redeem?once=` as found on `/mission/daily`; without it, today's was already collected |
-| Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor` |
+| Reply | POST `/t/{id}` with every field of the page's form; set `reply_parent_id` if it exists, otherwise start with `@name #floor`. For several people see below |
 | New topic | POST `/write` with every field of the form on `/write?node={name}`, plus `title`, `content`, `node_name`, `syntax=markdown` and `once`; ends on `/t/{id}` |
 
 - Ask for JSON when posting a reply (`Accept: application/json`, `X-Requested-With: XMLHttpRequest`), as the site's own page does. The answer is `{success, message}`.
 - V2EX renders every reply as Markdown. Offer buttons for the common marks, continue lists on Enter, and turn smart quotes and dashes off. After `@name`, put a blank line before text that starts with a list, quote, heading or code block.
+- One reply can answer several people. While a reply is being answered, a button beside its name opens a list to add and remove people:
+  - It lists the authors of the loaded replies, each once, without the user and blocked people. Show the latest of their replies that answers or mentions the user, otherwise their latest. Those who turned to the user come first, then everyone else, both by floor. When the user answers their own reply, they are listed too, so that they can be taken away.
+  - A choice counts at once, however the list is closed. The last person cannot be taken away. Afterwards the keyboard comes back.
+  - With two or more, start the text with `@ann @bob `, in the order they were chosen and never with floors, and leave `reply_parent_id` empty: the site shows such a reply on its own, below nobody. The rule about the blank line above holds here too. The bar then says how many people and who.
+  - With one left, everything is as if only they had been chosen; the person first answered keeps the reply they were answered for.
+  - An empty field with several people stays open when the keyboard hides. The draft belongs to the reply first answered. Closing the bar or sending forgets the people; a failed attempt keeps the text and the people.
+  - The preview shows exactly what would be sent.
 - Preview with POST `/preview/markdown` and `text`, `reply=1`, `topic_content=1`: the same renderer, answering with HTML. A single `span.gray` is a refusal, not a preview.
 - A new topic is posted once the request ends on `/t/{id}`, even if that page does not load. Otherwise show the page's `.problem`; without one, say that it may have gone through.
 - A title is required and has up to 120 characters, the content is optional and has up to 20000, both counted in UTF-16 units.

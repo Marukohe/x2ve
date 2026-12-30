@@ -323,6 +323,145 @@ final class AccountTests: XCTestCase {
         }
     }
 
+    // MARK: Answering several people
+
+    private var target: XCUIElement { app.staticTexts["reply-target"].firstMatch }
+    private var editor: XCUIElement { app.textViews["reply-text"] }
+    /// On a phone the choice is a sheet, in a wide window a popover without a header.
+    private var isWide: Bool { app.windows.firstMatch.frame.width > 600 }
+
+    private func person(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "#\\d+ \(name)：.*")).firstMatch
+    }
+
+    private func openAnswer(_ topic: Int, floor: Int) {
+        launch("t/\(topic)")
+        see("Body of the topic")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        answer(floor)
+    }
+
+    private func answer(_ floor: Int) {
+        tap("第 \(floor) 楼的操作")
+        app.buttons["回复"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func openPeople(line: UInt = #line) {
+        tap("加人", line: line)
+        XCTAssertTrue(person("ann").waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), line: line)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// The keyboard has to come back and stay.
+    private func closePeople(by label: String = "完成", line: UInt = #line) {
+        if isWide { app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.2)).tap() } else { app.buttons[label].firstMatch.tap() }
+        XCTAssertTrue(person("ann").waitForNonExistence(timeout: 5), line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), line: line)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, line: line)
+    }
+
+    private func sent() async throws -> [String] {
+        try await get("/log").split(separator: "\n").map(String.init).filter { $0.contains(#""content""#) }
+    }
+
+    /// Choosing first and writing afterwards. A refused reply keeps the text and the people, and nothing is sent twice.
+    func testAnswerSeveralPeople() async throws {
+        openAnswer(201, floor: 4)
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        openPeople()
+        // Those who turned to me first, then the others by floor, each once and without myself.
+        let people = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "#\\d+ \\w+：.*")).allElementsBoundByIndex
+            .sorted { $0.frame.minY < $1.frame.minY }.map { String($0.label.prefix { $0 != "：" }) }
+        XCTAssertEqual(people, ["#3 ann", "#4 bob", "#7 cat", "#1 fay", "#6 spammer", "#8 dan"])
+        XCTAssertTrue(person("bob").isSelected)
+        person("bob").tap()  // The last one stays
+        XCTAssertTrue(person("bob").isSelected)
+        person("cat").tap()
+        person("ann").tap()
+        XCTAssertTrue(person("cat").isSelected && person("ann").isSelected)
+        shot("people-1-choosing")
+        // The field is still empty, which must not lose anybody.
+        closePeople()
+        XCTAssertEqual(target.label, "回复 3 人：bob、cat、ann")
+        shot("people-2-chosen")
+        tap("收起键盘")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(target.label, "回复 3 人：bob、cat、ann")
+        editor.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        editor.typeText("too fast")
+        app.buttons["send-reply"].tap()
+        see("You are replying too fast")
+        XCTAssertEqual(editor.value as? String, "too fast")
+        XCTAssertEqual(target.label, "回复 3 人：bob、cat、ann")
+        shot("people-3-refused")
+        try await Task.sleep(for: .seconds(2))
+        var log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "- thanks\nall")
+        tap("预览")
+        let preview = app.textViews.matching(NSPredicate(format: "value CONTAINS '@bob @cat @ann' AND value CONTAINS 'thanks'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        shot("people-4-preview")
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 5))
+        log = try await sent()
+        XCTAssertEqual(log.count, 2, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@bob @cat @ann\r\n\r\n- thanks\r\n- all", "parent": """#) == true, "\(log)")
+        // Nobody is left over for the next reply.
+        answer(4)
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        XCTAssertNotEqual(editor.value as? String, "- thanks\n- all")
+    }
+
+    /// Writing first, then adding and removing people. The last one left is answered as if chosen alone.
+    func testAddPeopleWhileWriting() async throws {
+        openAnswer(7, floor: 2)
+        editor.typeText("same here")
+        openPeople()
+        person("ann").tap()
+        closePeople(by: "关闭")
+        XCTAssertEqual(editor.value as? String, "same here")
+        XCTAssertEqual(target.label, "回复 2 人：bob、ann")
+        // Closing the bar forgets the people and keeps the draft of that floor.
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        answer(2)
+        XCTAssertTrue(target.label.hasPrefix("#2 bob："), target.label)
+        XCTAssertEqual(editor.value as? String, "same here")
+        openPeople()
+        person("ann").tap()
+        person("bob").tap()
+        person("ann").tap()  // The last one stays
+        XCTAssertTrue(person("ann").isSelected)
+        XCTAssertFalse(person("bob").isSelected)
+        closePeople()
+        XCTAssertTrue(target.label.hasPrefix("#1 ann："), target.label)
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        var log = try await sent()
+        XCTAssertTrue(log.last?.contains(#""content": "@ann same here", "parent": "11""#) == true, "\(log)")
+
+        answer(2)
+        XCTAssertNotEqual(editor.value as? String, "same here")
+        editor.typeText("both of you")
+        openPeople()
+        person("ann").tap()
+        closePeople()
+        app.buttons["send-reply"].tap()
+        see("@bob @ann both of you")
+        log = try await sent()
+        XCTAssertEqual(log.count, 2, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@bob @ann both of you", "parent": """#) == true, "\(log)")
+    }
+
     /// Sheets of fixed height must come back down if the system makes them fill the screen.
     func testSheetKeepsHeight() {
         app.launchEnvironment["X2VE_TALL_SHEET"] = "1"
