@@ -12,9 +12,10 @@ LOG = sys.argv[1]
 S = {}
 
 def reset():
-    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None, failed=[],
+    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None,
              replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
     open(LOG, "w").close()
+    S["failed"] = []  # Searches that have failed once
 
 def page(signed_in, main):
     if signed_in:
