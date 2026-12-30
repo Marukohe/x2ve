@@ -163,7 +163,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     /** A selection is part of a draft, even before typing. The picker also hides the keyboard. */
     fun keyboardHidden() { if (isEmpty && recipients.isEmpty() && !isSending && error == null) close() }
 
-    fun togglePreview() {
+    fun togglePreview(linked: Boolean) {
         isPreviewing = !isPreviewing
         if (!isPreviewing) return
         preview = null
@@ -173,7 +173,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
         fun current() = isPreviewing && content == text && selected == recipients
         scope.launch {
             try {
-                val blocks = client.previewReply(content, selected)
+                val blocks = client.previewReply(content, selected, linked)
                 if (current()) preview = blocks
             } catch (failure: V2EXError) {
                 if (current()) { isPreviewing = false; error = failure.text }
@@ -236,7 +236,7 @@ fun MarkdownTools(modifier: Modifier, isEnabled: Boolean, apply: ((String, Int, 
 
 /** While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text. */
 @Composable
-fun ReplyBar(state: ReplyState, conversation: Conversation, modifier: Modifier = Modifier, opened: () -> Unit) {
+fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolean, modifier: Modifier = Modifier, opened: () -> Unit) {
     if (!state.isActive) {
         Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterEnd) {
             // The accent color says that an unsent reply is waiting.
@@ -326,7 +326,7 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, modifier: Modifier =
             if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
             BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
                 Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
-                isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview() }
+                isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview(linksReplies) }
             val isOff = state.isEmpty || state.isSending
             Box(Modifier.size(48.dp).clickable(!isOff, role = Role.Button) { state.send() }.semantics { contentDescription = tr("Send") }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(34.dp).background(if (isOff) Palette.selected else filledAccent, CircleShape), contentAlignment = Alignment.Center) {

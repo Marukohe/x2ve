@@ -132,7 +132,7 @@ fun TopicScreen(id: Int, isRoot: Boolean) {
             }
             if (topic != null) Column(Modifier.align(Alignment.BottomCenter).readable().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Notice(store.notice)
-                ReplyBar(store.reply, store.conversation) {
+                ReplyBar(store.reply, store.conversation, linksReplies = topic.access?.linksReplies ?: true) {
                     // Show the reply being answered right above the keyboard.
                     val target = store.reply.parent ?: return@ReplyBar
                     scope.launch {

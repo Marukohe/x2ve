@@ -196,7 +196,10 @@ class CoreTest {
               <input type="hidden" name="reply_parent_id" value=""><input type="submit" name="go" value="Send"></form></div>
         """
         val topic = PageParser.topic(page, 7)
-        assertEquals(TopicAccess(favorited = true, thanked = true, canReport = true), topic.access)
+        assertEquals(TopicAccess(favorited = true, thanked = true, canReport = true, linksReplies = true), topic.access)
+        val unlinked = PageParser.topic(page.replace("reply_parent_id", "other"), 7)
+        assertEquals(false, unlinked.access?.linksReplies)
+        assertEquals("@ann #1 hi", V2EXClient.content("hi", unlinked.replies.take(1), linked = unlinked.access!!.linksReplies))
         assertEquals(listOf(null, 11, 12), topic.replies.map { it.parentID })
         assertEquals(listOf(false, true, false), topic.replies.map { it.thanked })
         assertEquals("first", topic.replies[0].content.plainText())

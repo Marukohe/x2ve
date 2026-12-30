@@ -194,8 +194,8 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
     suspend fun previewTopic(text: String) = preview(mapOf("md" to text, "topic_content" to "1"))
 
     /** The reply as the site would show it, from the same renderer its own preview uses. */
-    suspend fun previewReply(text: String, recipients: List<Reply> = emptyList()) =
-        preview(mapOf("text" to content(text, recipients, linked = true), "reply" to "1", "topic_content" to "1"))
+    suspend fun previewReply(text: String, recipients: List<Reply>, linked: Boolean) =
+        preview(mapOf("text" to content(text, recipients, linked), "reply" to "1", "topic_content" to "1"))
 
     private suspend fun preview(form: Map<String, String>): List<Block> {
         val html = try { load("/preview/markdown", form = form, accept = "text/html") }

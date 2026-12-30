@@ -61,6 +61,7 @@ object PageParser {
                 favorited = action("unfavorite", id, html) != null,
                 thanked = doc.selectFirst(".topic_thanked") != null,
                 canReport = action("report", id, html) != null,
+                linksReplies = "reply_parent_id" in replyForm(doc, id).orEmpty(),
             ),
         )
     }
@@ -197,8 +198,10 @@ object PageParser {
         Regex("/$name/topic/$topic\\?(?:once|t|token)=[A-Za-z0-9]+").find(html)?.value
 
     /** The reply form with the values the site filled in; null if replying is not possible. */
-    internal fun replyForm(html: String, topic: Int): Map<String, String>? {
-        val form = Jsoup.parse(html).select("form[action^=/t/$topic]").firstOrNull { it.selectFirst("textarea[name=content]") != null } ?: return null
+    internal fun replyForm(html: String, topic: Int) = replyForm(Jsoup.parse(html), topic)
+
+    private fun replyForm(doc: Document, topic: Int): Map<String, String>? {
+        val form = doc.select("form[action^=/t/$topic]").firstOrNull { it.selectFirst("textarea[name=content]") != null } ?: return null
         return fields(form)
     }
 
