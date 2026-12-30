@@ -242,6 +242,9 @@ struct TopicView: View {
                 }
                 reply.findPeople = { store.conversation.people(besides: account.account?.username) }
                 reply.hasPeople = { store.replies.contains { !isMe($0.author) } }
+                reply.findMentions = {
+                    Mention.people(author: store.topic.map { Mention.Person(name: $0.author, avatar: $0.avatar) }, replies: store.replies)
+                }
                 reply.isHidden = { isMe($0) || account.isBlocked($0) }
                 reply.linksReplies = { store.topic?.access?.linksReplies ?? true }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }

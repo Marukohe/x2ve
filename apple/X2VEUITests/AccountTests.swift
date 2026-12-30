@@ -566,6 +566,152 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.last?.contains(#""content": "@ann yes", "parent": "306""#) == true, "\(log)")
     }
 
+    // MARK: Naming people with @
+
+    private func mention(_ name: String) -> XCUIElement { app.buttons["提及 \(name)"].firstMatch }
+
+    /// Who is offered, in reading order.
+    private var mentions: [String] {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提及 '")).allElementsBoundByIndex
+            .map { ($0.frame, String($0.label.dropFirst(3))) }.sorted { ($0.0.minY, $0.0.minX) < ($1.0.minY, $1.0.minX) }.map(\.1)
+    }
+
+    private func expectMentions(_ names: [String], line: UInt = #line) {
+        let end = Date(timeIntervalSinceNow: 5)
+        while mentions != names, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(mentions, names, line: line)
+    }
+
+    /// Keys take effect a moment after they were typed.
+    private func expectText(_ text: String, line: UInt = #line) {
+        let end = Date(timeIntervalSinceNow: 5)
+        while editor.value as? String != text, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(editor.value as? String, text, line: line)
+    }
+
+    private func openReply(_ topic: Int) {
+        launch("t/\(topic)")
+        see("Body of the topic")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("写回复")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Two people in a reply to the topic, without choosing a floor first.
+    func testMentionInReplyToTopic() async throws {
+        openReply(201)
+        editor.typeText("@")
+        // Whoever replied last comes first, each once and without myself.
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        shot("mention-1-all")
+        // They must cover neither the text nor its buttons.
+        let popup = app.descendants(matching: .any)["mentions"].firstMatch.frame
+        XCTAssertLessThanOrEqual(popup.maxY, editor.frame.minY)
+        XCTAssertGreaterThan(popup.maxY, editor.frame.minY - 60)
+        editor.typeText("AN")
+        expectMentions(["ann", "dan"])
+        shot("mention-2-filtered")
+        mention("ann").tap()
+        expectMentions([])
+        XCTAssertEqual(editor.value as? String, "@ann ")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        editor.typeText("@b")
+        expectMentions(["bob"])
+        mention("bob").tap()
+        XCTAssertEqual(editor.value as? String, "@ann @bob ")
+        editor.typeText("thanks")
+        shot("mention-3-written")
+        tap("预览")
+        let preview = app.textViews.matching(NSPredicate(format: "value CONTAINS '@ann @bob thanks'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@ann @bob thanks", "parent": """#) == true, "\(log)")
+    }
+
+    /// Naming somebody else does not change whom a reply answers, and a refused reply keeps everything.
+    func testMentionInAnswer() async throws {
+        openAnswer(201, floor: 4)
+        editor.typeText("too fast @")
+        expectMentions(["dan", "cat", "spammer", "ann", "fay"])  // bob is being answered
+        shot("mention-4-answer")
+        editor.typeText("fa")
+        mention("fay").tap()
+        XCTAssertEqual(editor.value as? String, "too fast @fay ")
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        app.buttons["send-reply"].tap()
+        see("You are replying too fast")
+        XCTAssertEqual(editor.value as? String, "too fast @fay ")
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 14) + "see @fay")
+        expectMentions(["fay"])  // A name written by hand, sent as it is
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 2, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@bob see @fay", "parent": "305""#) == true, "\(log)")
+    }
+
+    /// Text that only looks like a name, and names nobody picked.
+    func testMentionNotPicked() async throws {
+        launch("t/201")
+        tap("第 6 楼的操作")
+        tap("屏蔽 spammer")
+        see("已屏蔽 spammer")
+        openReply(201)
+        editor.typeText("me@")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(mentions, [])
+        editor.typeText("b.c @")
+        XCTAssertTrue(mention("ann").waitForExistence(timeout: 5))
+        XCTAssertFalse(mention("me").exists)
+        editor.typeText("nobody")
+        expectMentions([])
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertTrue(log.last?.contains(#""content": "me@b.c @nobody", "parent": """#) == true, "\(log)")
+    }
+
+    /// With a real keyboard. Without people to pick, the keys do what they always did.
+    func testMentionKeys() async throws {
+        // The simulator gets neither XCTest's constant for Return nor any Escape, so Escape has to be tried by hand.
+        let returnKey = "\n"
+        openReply(201)
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        editor.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(mention("cat").isSelected)
+        shot("mention-5-keys")
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.upArrow, modifierFlags: [])
+        editor.typeKey(returnKey, modifierFlags: [])
+        expectText("@cat ")
+        editor.typeKey("z", modifierFlags: .command)
+        expectText("@")
+        editor.typeKey("z", modifierFlags: [.command, .shift])
+        expectText("@cat ")
+        editor.typeText("@fa")
+        expectMentions(["fay"])
+        editor.typeKey(.tab, modifierFlags: [])
+        expectText("@cat @fay ")
+        editor.typeText("so")
+        editor.typeKey(returnKey, modifierFlags: [])
+        expectText("@cat @fay so\n")
+        editor.typeText("@b")
+        expectMentions(["bob"])
+        editor.typeKey(returnKey, modifierFlags: .command)
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@cat @fay so\r\n@b", "parent": """#) == true, "\(log)")
+    }
+
     /// Sheets of fixed height must come back down if the system makes them fill the screen.
     func testSheetKeepsHeight() {
         app.launchEnvironment["X2VE_TALL_SHEET"] = "1"

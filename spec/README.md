@@ -119,6 +119,15 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
   - With one left, everything is as if only they had been chosen; the person first answered keeps the reply they were answered for.
   - An empty field with several people stays open when the keyboard hides. The draft belongs to the reply first answered. Closing the bar or sending forgets the people; a failed attempt keeps the text and the people.
   - The preview shows exactly what would be sent.
+- Writing `@` in a reply offers the people of the topic, whether it answers the topic or a floor:
+  - It works while the cursor follows an `@` with nothing or a part of a name (`A-Z a-z 0-9 _ - .`) in between, and nothing is selected. An `@` right after an English letter, a digit or `_` does not count, as in an email address. After the start of a line, a space, punctuation or Chinese it does.
+  - Offer the author of the topic and everyone who replied, each once, from what is loaded: whoever replied last first, an author without replies last. Leave out the user, blocked people and whoever is being answered already. No requests.
+  - The part of a name filters without regard to case. Names that start with it come before those that contain it; otherwise the order stays. Without a match nothing is shown.
+  - Picking replaces the text from the `@` to the cursor with `@name ` and leaves the cursor behind it; a space that already follows is not doubled, and everything else after the cursor stays. The keyboard stays, undo brings the typed part back, and the next `@` offers people again.
+  - It is only text. The people being answered, `reply_parent_id`, drafts and the preview do not change, and a name nobody picked is sent as written.
+  - Never disturb an input method. While Pinyin is composing, its letters filter too, without the spaces or apostrophes it puts between syllables; picking ends the composition first, so that no letter is lost or written twice.
+  - A phone shows one row of avatars and names to swipe through, right above the bar; wide windows a list of about six rows. The background is opaque. Hide it when the field loses the focus, on sending and in the preview.
+  - With a real keyboard ↑ and ↓ move, Return or Tab picks, and Esc hides the people until the next `@` without closing the bar. While composing or with nobody shown, these keys keep their meaning. ⌘ Return always sends.
 - Preview with POST `/preview/markdown` and `text`, `reply=1`, `topic_content=1`: the same renderer, answering with HTML. A single `span.gray` is a refusal, not a preview.
 - A new topic is posted once the request ends on `/t/{id}`, even if that page does not load. Otherwise show the page's `.problem`; without one, say that it may have gone through.
 - A title is required and has up to 120 characters, the content is optional and has up to 20000, both counted in UTF-16 units.

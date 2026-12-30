@@ -30,8 +30,11 @@ final class ReplyState: EditorOwner {
     @ObservationIgnored private(set) lazy var editor: MarkdownEditor = {
         let editor = MarkdownEditor(identifier: "reply-text") { tr("Write a reply") }
         editor.owner = self
+        editor.mentions = mentions
+        mentions.find = { [weak self] in self?.mentionable ?? [] }
         return editor
     }()
+    let mentions = MentionModel()
     @ObservationIgnored var drafts: ReplyDrafts?
     @ObservationIgnored var scroll: ((Int) -> Void)?
     @ObservationIgnored var sent: (() -> Void)?
@@ -39,6 +42,8 @@ final class ReplyState: EditorOwner {
     @ObservationIgnored var findPeople: (() -> [Reply])?
     /// Whether there is anybody to choose. Cheaper than finding them all.
     @ObservationIgnored var hasPeople: (() -> Bool)?
+    /// Finds everyone who wrote in the topic, to be named with an @.
+    @ObservationIgnored var findMentions: (() -> [Mention.Person])?
     /// Whether a member is never offered: the user and everyone they blocked.
     @ObservationIgnored var isHidden: ((String) -> Bool)?
     /// Whether the topic's form can name the reply being answered.
@@ -193,6 +198,12 @@ final class ReplyState: EditorOwner {
         Haptics.selection()
     }
 
+    /// Whoever is being answered is named already.
+    private var mentionable: [Mention.Person] {
+        let answered = Set(people.map { $0.author.lowercased() })
+        return (findMentions?() ?? []).filter { !answered.contains($0.id) && isHidden?($0.name) != true }
+    }
+
     /// The user is done for now: an empty bar closes, and a draft stays in view.
     func hideKeyboard() {
         stopOpening()
@@ -230,6 +241,7 @@ final class ReplyState: EditorOwner {
     func togglePreview() {
         isPreviewing.toggle()
         guard isPreviewing else { return }
+        mentions.close()
         preview = nil
         error = nil
         let content = text, people = people
@@ -248,6 +260,7 @@ final class ReplyState: EditorOwner {
     func send() async {
         guard !isSending, !text.isEmpty else { return }
         isSending = true
+        mentions.close()
         error = nil
         defer { isSending = false }
         do {
@@ -297,6 +310,7 @@ struct ReplyBar: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay { if !state.isActive { button.transition(.opacity) } }
         .glassBar(isWriting: state.isActive)
+        .overlay { MentionPopup(state: state) }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, 12).padding(.trailing, state.isActive ? 0 : 6).padding(.vertical, 8)
