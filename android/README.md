@@ -23,7 +23,11 @@ Interface text lives in `app/src/main/assets/strings.json`, keyed by the English
 ## Replying to several people
 
 Choose **Reply** on a comment, then **Add people** to select other authors from the loaded replies.
-The list puts people who answered or mentioned you first. One recipient keeps the original reply link.
+The list puts people who answered or mentioned you first. Choosing the original author again restores
+the exact comment you answered. Blocking a recipient removes them if anyone else remains.
+Opening the list keeps your selection. Hiding the keyboard closes an empty reply to one person
+and keeps an empty reply to several people open.
+With a hardware keyboard, tapping the topic ends editing in the same way. Tap again to use a link or floor menu.
 With several recipients, the preview and post start with their @names in selection order and the reply
 appears at the topic level. A failed send keeps the text and recipients for a manual retry.
 
