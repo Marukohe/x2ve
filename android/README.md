@@ -17,7 +17,8 @@ scripts/test.sh                  # Interface tests on the connected device
 `scripts/test.sh` signs in and acts only against `../apple/scripts/mock-v2ex.py`; never test actions on the real site. The tests leave pictures in the app's external files, in `shots`.
 
 `CodeBlockTest` uses local examples to check wrapping in topics and nested replies, including indented
-code and long strings without spaces. It captures both appearances and swipes a wide table to check scrolling.
+code and long strings without spaces. It compares the rendered widths of `iiii` and `WWWW` in code blocks
+and inline code, captures both appearances and swipes a wide table to check scrolling.
 `AccountTest` also opens the mock code topic, long-presses code to select text and scrolls to a nested reply.
 
 For a phone with personal data, use a separate debug application ID and its matching test package.
@@ -41,7 +42,11 @@ With a hardware keyboard, tapping the topic ends editing in the same way. Tap ag
 With several recipients, the preview and post start with their @names in selection order and the reply
 appears at the topic level. A failed send keeps the text and recipients for a manual retry.
 
-## Icons
+## Fonts and icons
+
+Code blocks and inline code use [JetBrains Mono NL Regular 2.304](https://github.com/JetBrains/JetBrainsMono/blob/v2.304/fonts/ttf/JetBrainsMonoNL-Regular.ttf)
+so that ASCII characters stay aligned on devices that override the system monospace font.
+The unmodified font ships with its [SIL Open Font License 1.1](app/src/main/assets/JetBrainsMono-OFL.txt).
 
 Icons come from [Material Symbols](https://github.com/google/material-design-icons) (Apache License 2.0). `res/font/symbols.ttf` holds only those in use. After naming a new one in code, run `scripts/icons.py`, which says at its top what it needs.
 
