@@ -16,6 +16,9 @@ scripts/test.sh                  # Interface tests on the connected device
 
 `scripts/test.sh` signs in and acts only against `../apple/scripts/mock-v2ex.py`; never test actions on the real site. The tests leave pictures in the app's external files, in `shots`.
 
+`CodeBlockTest` uses local examples to check wrapping in topics and nested replies, including indented
+code and long strings without spaces. It captures both appearances and checks that wide tables still scroll.
+
 Releases are signed when an untracked `keystore.properties` gives `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Keep the key safe: updates must be signed with the same one.
 
 Interface text lives in `app/src/main/assets/strings.json`, keyed by the English text and read through `tr()`, so the language can change without a restart. `scripts/check-strings.py` reports missing, unused or mismatched texts.
