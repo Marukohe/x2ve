@@ -57,7 +57,8 @@ public enum PageParser {
             access: html.contains("/signout") ? TopicAccess(
                 favorited: action("unfavorite", topic: id, in: html) != nil,
                 thanked: try doc.select(".topic_thanked").first() != nil,
-                canReport: action("report", topic: id, in: html) != nil) : nil)
+                canReport: action("report", topic: id, in: html) != nil,
+                linksReplies: try replyForm(in: doc, topic: id)?["reply_parent_id"] != nil) : nil)
     }
 
     /// Signed-in users can choose layouts that nest replies or quote the parent inside a reply. Reads only the reply itself.

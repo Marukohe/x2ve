@@ -29,6 +29,8 @@ public struct TopicAccess: Encodable, Equatable, Sendable {
     public var favorited: Bool
     public var thanked: Bool
     public let canReport: Bool
+    /// Whether a reply can name the one it answers. Otherwise it has to start with the floor.
+    public let linksReplies: Bool
 }
 
 public struct AccountNotification: Encodable, Equatable, Sendable, Identifiable {
@@ -105,7 +107,10 @@ extension PageParser {
 
     /// The reply form with the values the site filled in; nil if replying is not possible.
     static func replyForm(_ html: String, topic: Int) throws -> [String: String]? {
-        let doc = try SwiftSoup.parse(html)
+        try replyForm(in: SwiftSoup.parse(html), topic: topic)
+    }
+
+    static func replyForm(in doc: Document, topic: Int) throws -> [String: String]? {
         guard let form = try doc.select("form[action^=/t/\(topic)]").array().first(where: {
             try !$0.select("textarea[name=content]").isEmpty()
         }) else { return nil }

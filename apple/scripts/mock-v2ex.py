@@ -63,10 +63,14 @@ TALK = [("ann", "I write down what I did every evening."), ("bob", "A recorder c
         ("dan", "@bob #2 And who listens to all of it?"), ("eve", "@ann #1 On paper or on the phone?"), ("bob", "@dan A computer, of course."), ("ann", "@eve On paper."),
         ("fay", "I only keep photos."), ("cat", "@ann #10 Paper has no search.")]
 
-def talk(signed_in):
+# Several people say much the same to "me", who signs in as that; for answering them together.
+ASKED = [("fay", "I keep photos of everything."), ("me", "Which notebook do you use?"), ("ann", "@me A plain one with squared paper."), ("bob", "@me #2 Any with squared paper, really."),
+         ("ann", "@fay Photos are nice too."), ("spammer", "Buy my things"), ("cat", "@fay @me Squared paper for me as well, and a pencil that does not smudge when it rains."), ("dan", "Following.")]
+
+def talk(id, lines, signed_in):
     """Replies that answer each other in every way, for looking at the reply layouts."""
-    S["replies"], kept = [(i, a, t.replace("\n", "<br>"), None) for i, (a, t) in enumerate(TALK, 301)], S["replies"]
-    html = topic(200, signed_in); S["replies"] = kept
+    S["replies"], kept = [(i, a, t.replace("\n", "<br>"), None) for i, (a, t) in enumerate(lines, id + 101)], S["replies"]
+    html = topic(id, signed_in); S["replies"] = kept
     return html
 
 FIXTURES = pathlib.Path(__file__).parents[2] / "spec/fixtures"
@@ -180,7 +184,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/2fa": return self.send(page(False, TWO_STEP))
         if path.startswith("/t/") and S.get("slow"): time.sleep(4)
         if path == "/t/7": return self.send(page(me, topic(7, me)))
-        if path == "/t/200": return self.send(page(me, talk(me)))
+        if path == "/t/200": return self.send(page(me, talk(200, TALK, me)))
+        if path == "/t/201": return self.send(page(me, talk(201, ASKED, me)))
         if path == "/t/100": return self.send(long_topic(me, int(query.get("p", ["1"])[0])))
         if path == "/go/perf": return self.send(long_list(int(query["p"][0])))
         if path == "/api/nodes/list.json": return self.send(all_nodes(), kind="application/json")
@@ -246,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
             if not ok or not title or not node or "too soon" in title: return self.send(page(True, compose("You posted a moment ago")))
             S["posted"] = (title, content, node)
             return self.redirect("/t/50")
-        if path == "/t/7":
+        if path in ("/t/7", "/t/201"):
             ok = self.used(form)
             wants_json = "json" in (self.headers.get("Accept") or "")
             text = form["content"][0]; parent = form["reply_parent_id"][0]
@@ -254,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             if "too fast" in text and wants_json:
                 return self.send(json.dumps({"success": False, "once": S["once"], "message": "You are replying too fast"}), kind="application/json")
             if "too fast" in text: return self.send(page(True, topic(7, True, "You are replying too fast")))
-            S["replies"].append((20 + len(S["replies"]), "me", text, int(parent) if parent else None))
+            if path == "/t/7": S["replies"].append((20 + len(S["replies"]), "me", text, int(parent) if parent else None))
             if wants_json: return self.send(json.dumps({"success": True, "reply_id": 20, "url": "/t/7#reply4"}), kind="application/json")
             return self.redirect("/t/7#reply4")
         self.send("", 404)

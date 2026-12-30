@@ -106,6 +106,28 @@ public struct Conversation: Sendable {
         return chain + ordered.filter { parents[$0.id] == reply.id }
     }
 
+    /// Everyone who can be answered together, each with one reply: the latest that answers or names `me`, otherwise their latest.
+    /// Those who turned to `me` come first, then all others, both by floor.
+    public func people(besides me: String?) -> [Reply] {
+        let me = me?.lowercased()
+        var toMe: [String: Reply] = [:], latest: [String: Reply] = [:]
+        for reply in ordered {
+            let name = reply.author.lowercased()
+            if name == me { continue }
+            latest[name] = reply
+            if let me, parent(of: reply)?.author.lowercased() == me || Self.mentions(me, in: reply.content.plainText) { toMe[name] = reply }
+        }
+        func byFloor(_ replies: some Sequence<Reply>) -> [Reply] { replies.sorted { $0.floor < $1.floor } }
+        return byFloor(toMe.values) + byFloor(latest.filter { toMe[$0.key] == nil }.values)
+    }
+
+    /// Whether a text names this member anywhere. `name` is in lowercase.
+    static func mentions(_ name: String, in text: String) -> Bool {
+        guard text.utf8.contains(UInt8(ascii: "@")) else { return false }
+        // A full stop after a name ends the sentence.
+        return text.matches(of: #/@([A-Za-z0-9_\-.]+)/#).contains { $0.1.lowercased().trimmingCharacters(in: ["."]) == name }
+    }
+
     /// Arranges a page of replies. In threads, the first comment is followed by its replies in tree preorder.
     /// Replies whose parent is on another page stay in place, so paging never inserts content where the user has already read.
     public func rows(_ page: [Reply], style: ReplyStyle = .tree) -> [ThreadRow] {
