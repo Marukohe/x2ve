@@ -37,6 +37,10 @@ final class ReplyState: EditorOwner {
     @ObservationIgnored var sent: (() -> Void)?
     /// Finds everyone who can be answered in the topic.
     @ObservationIgnored var findPeople: (() -> [Reply])?
+    /// Whether there is anybody to choose. Cheaper than finding them all.
+    @ObservationIgnored var hasPeople: (() -> Bool)?
+    /// Whether a member is never offered: the user and everyone they blocked.
+    @ObservationIgnored var isHidden: ((String) -> Bool)?
     /// Whether the topic's form can name the reply being answered.
     @ObservationIgnored var linksReplies: (() -> Bool)?
 
@@ -147,9 +151,10 @@ final class ReplyState: EditorOwner {
 
     func choosePeople() {
         guard !isSending, !people.isEmpty else { return }
-        let found = findPeople?() ?? []
-        // Whoever is chosen can be taken away again, even the user when answering their own reply.
-        candidates = people.filter { person in !found.contains { $0.isBySameAuthor(as: person) } } + found
+        dropHidden()
+        let found = visible(findPeople?() ?? [])
+        // Whoever is chosen can be taken away again, even if their page of the topic is no longer loaded.
+        candidates = visible(people).filter { person in !found.contains { $0.isBySameAuthor(as: person) } } + found
         isChoosing = true
         pause()
     }
@@ -161,6 +166,16 @@ final class ReplyState: EditorOwner {
         open()
     }
 
+    private func visible(_ replies: [Reply]) -> [Reply] { replies.filter { isHidden?($0.author) != true } }
+
+    /// Whoever gets blocked is no longer answered along with others. Somebody answered alone stays, as there is nobody else.
+    func dropHidden() {
+        let left = visible(people)
+        guard !left.isEmpty, left.count < people.count else { return }
+        people = left
+        isPreviewing = false
+    }
+
     func isChosen(_ person: Reply) -> Bool { people.contains { $0.isBySameAuthor(as: person) } }
 
     /// The last one stays: without anybody it would be a reply to the topic.
@@ -169,9 +184,11 @@ final class ReplyState: EditorOwner {
         if let index = people.firstIndex(where: { $0.isBySameAuthor(as: person) }) {
             guard people.count > 1 else { return }
             people.remove(at: index)
-        } else if let origin, origin.isBySameAuthor(as: person) {
-            people.append(origin)  // If only they are left, it is again an answer to the same reply.
-        } else { people.append(person) }
+        } else {
+            // If only the first one is left, it is again an answer to the same reply.
+            let person = origin.flatMap { $0.isBySameAuthor(as: person) ? $0 : nil } ?? person
+            people = visible(people) + [person]  // Takes the place of the user, when they were answering themselves
+        }
         isPreviewing = false
         Haptics.selection()
     }
@@ -331,7 +348,7 @@ struct ReplyBar: View {
         HStack(spacing: 4) {
             Text(targetText).font(.app(13)).foregroundStyle(Color.soft).lineLimit(1).accessibilityIdentifier("reply-target")
             Spacer(minLength: 0)
-            if !state.people.isEmpty { choose }
+            if !state.people.isEmpty, state.hasPeople?() != false { choose }
             Button { state.close() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
                     .frame(width: 44, height: 36).contentShape(Rectangle())

@@ -350,20 +350,26 @@ final class AccountTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
     }
 
-    private func openPeople(line: UInt = #line) {
+    private func openPeople(with name: String = "ann", line: UInt = #line) {
         tap("加人", line: line)
-        XCTAssertTrue(person("ann").waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(person(name).waitForExistence(timeout: 5), line: line)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), line: line)
         Thread.sleep(forTimeInterval: 1)
     }
 
     /// The keyboard has to come back and stay.
-    private func closePeople(by label: String = "完成", line: UInt = #line) {
+    private func closePeople(by label: String = "完成", with name: String = "ann", line: UInt = #line) {
         if isWide { app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.2)).tap() } else { app.buttons[label].firstMatch.tap() }
-        XCTAssertTrue(person("ann").waitForNonExistence(timeout: 5), line: line)
+        XCTAssertTrue(person(name).waitForNonExistence(timeout: 5), line: line)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), line: line)
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(app.keyboards.firstMatch.exists, line: line)
+    }
+
+    /// Floors and names in the list, from the top.
+    private var listed: [String] {
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "#\\d+ \\w+：.*")).allElementsBoundByIndex
+            .sorted { $0.frame.minY < $1.frame.minY }.map { String($0.label.prefix { $0 != "：" }) }
     }
 
     private func sent() async throws -> [String] {
@@ -376,9 +382,7 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
         openPeople()
         // Those who turned to me first, then the others by floor, each once and without myself.
-        let people = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "#\\d+ \\w+：.*")).allElementsBoundByIndex
-            .sorted { $0.frame.minY < $1.frame.minY }.map { String($0.label.prefix { $0 != "：" }) }
-        XCTAssertEqual(people, ["#3 ann", "#4 bob", "#7 cat", "#1 fay", "#6 spammer", "#8 dan"])
+        XCTAssertEqual(listed, ["#3 ann", "#4 bob", "#7 cat", "#1 fay", "#6 spammer", "#8 dan"])
         XCTAssertTrue(person("bob").isSelected)
         person("bob").tap()  // The last one stays
         XCTAssertTrue(person("bob").isSelected)
@@ -460,6 +464,46 @@ final class AccountTests: XCTestCase {
         log = try await sent()
         XCTAssertEqual(log.count, 2, "\(log)")
         XCTAssertTrue(log.last?.contains(#""content": "@bob @ann both of you", "parent": """#) == true, "\(log)")
+    }
+
+    /// Nobody is answered without being in the list: blocking takes a chosen person away, and the user is never offered.
+    func testBlockedAndOwnReplies() async throws {
+        openAnswer(201, floor: 4)
+        openPeople()
+        person("ann").tap()
+        person("cat").tap()
+        closePeople()
+        XCTAssertEqual(target.label, "回复 3 人：bob、ann、cat")
+        tap("收起键盘")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        tap("第 3 楼的操作")
+        tap("屏蔽 ann")
+        see("已屏蔽 ann")
+        XCTAssertEqual(target.label, "回复 2 人：bob、cat")
+        openPeople(with: "bob")
+        XCTAssertEqual(listed, ["#4 bob", "#7 cat", "#1 fay", "#6 spammer", "#8 dan"])
+        shot("people-5-blocked")
+        closePeople(with: "bob")
+        editor.typeText("both")
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        var log = try await sent()
+        XCTAssertTrue(log.last?.contains(#""content": "@bob @cat both", "parent": """#) == true, "\(log)")
+
+        answer(2)
+        XCTAssertTrue(target.label.hasPrefix("#2 me："), target.label)
+        openPeople(with: "bob")
+        XCTAssertFalse(person("me").exists)
+        person("bob").tap()
+        XCTAssertTrue(person("bob").isSelected)
+        closePeople(with: "bob")
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        editor.typeText("one")
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        log = try await sent()
+        XCTAssertEqual(log.count, 2, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@bob one", "parent": "305""#) == true, "\(log)")
     }
 
     /// The list shows ann with another reply than the one being answered. Taking her away and back must not change the floor.

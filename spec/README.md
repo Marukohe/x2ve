@@ -86,9 +86,10 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - Ask for JSON when posting a reply (`Accept: application/json`, `X-Requested-With: XMLHttpRequest`), as the site's own page does. The answer is `{success, message}`.
 - V2EX renders every reply as Markdown. Offer buttons for the common marks, continue lists on Enter, and turn smart quotes and dashes off. After `@name`, put a blank line before text that starts with a list, quote, heading or code block.
 - One reply can answer several people. While a reply is being answered, a button beside its name opens a list to add and remove people:
-  - It lists the authors of the loaded replies, each once, without the user and blocked people. Show the latest of their replies that answers or mentions the user, otherwise their latest. Those who turned to the user come first, then everyone else, both by floor. When the user answers their own reply, they are listed too, so that they can be taken away.
+  - It lists the authors of the loaded replies, each once, without the user and blocked people. Show the latest of their replies that answers or mentions the user, otherwise their latest. Those who turned to the user come first, then everyone else, both by floor. The user is not listed even when answering their own reply: choosing somebody takes their place.
   - A choice counts at once, however the list is closed. The last person cannot be taken away. Afterwards the keyboard comes back.
   - With two or more, start the text with `@ann @bob `, in the order they were chosen and never with floors, and leave `reply_parent_id` empty: the site shows such a reply on its own, below nobody. The rule about the blank line above holds here too. The bar then says how many people and who.
+  - Blocking somebody who was chosen takes them away at once if anybody else is left. They must not be answered without being in the list.
   - With one left, everything is as if only they had been chosen; the person first answered keeps the reply they were answered for.
   - An empty field with several people stays open when the keyboard hides. The draft belongs to the reply first answered. Closing the bar or sending forgets the people; a failed attempt keeps the text and the people.
   - The preview shows exactly what would be sent.
