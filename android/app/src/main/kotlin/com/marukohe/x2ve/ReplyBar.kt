@@ -134,10 +134,23 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
     }
 
     fun toggleRecipient(reply: Reply) {
+        if (account.isMe(reply.author) || account.isBlocked(reply.author)) return
         val selected = recipients.filterNot { account.isMe(it.author) || account.isBlocked(it.author) }
         val remaining = selected.filterNot { it.author.equals(reply.author, ignoreCase = true) }
-        if (remaining.size == selected.size) recipients = selected + reply
-        else if (remaining.isNotEmpty()) recipients = remaining
+        if (remaining.size == selected.size) {
+            // The picker may show a different floor from the one this draft answers.
+            val original = draftReply?.takeIf { it.author.equals(reply.author, ignoreCase = true) }
+            recipients = selected + (original ?: reply)
+        } else if (remaining.isNotEmpty()) recipients = remaining
+        isPreviewing = false
+    }
+
+    fun removeBlockedRecipients() {
+        if (recipients.size < 2) return
+        val remaining = recipients.filterNot { account.isBlocked(it.author) }
+        if (remaining.size == recipients.size) return
+        // Keep a single target even if everyone was blocked while the topic was off screen.
+        recipients = remaining.ifEmpty { recipients.take(1) }
         isPreviewing = false
     }
 
@@ -160,8 +173,10 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
         }
     }
 
-    /** A selection is part of a draft, even before typing. The picker also hides the keyboard. */
-    fun keyboardHidden() { if (isEmpty && recipients.isEmpty() && !isSending && error == null) close() }
+    /** Opening the picker always keeps the target. Manually hiding the keyboard keeps a group like a draft. */
+    fun keyboardHidden() {
+        if (!choosing && isEmpty && recipients.size < 2 && !isSending && error == null) close()
+    }
 
     fun togglePreview(linked: Boolean) {
         isPreviewing = !isPreviewing
@@ -183,6 +198,7 @@ class ReplyState(private val topic: Int, private val scope: CoroutineScope) {
 
     fun send() {
         if (isSending || isEmpty) return
+        removeBlockedRecipients()  // The account change may not have reached the topic yet.
         isSending = true
         error = null
         scope.launch {
@@ -277,7 +293,9 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
 
     if (state.choosing) {
         val me = account.current?.username.orEmpty()
-        val candidates = remember(conversation, me) { conversation.recipients(me) }
+        val candidates = remember(conversation, me, account.blocked) {
+            conversation.recipients(me).filterNot { account.isBlocked(it.author) }
+        }
         RecipientSheet(candidates, state.recipients, state::toggleRecipient, state::finishChoosing)
     }
 

@@ -123,7 +123,11 @@ class TopicStore(val id: Int) : ViewModel() {
     /** Signing in or out, and blocking someone, change what is shown. */
     fun accountChanged() {
         if (account.current?.username != user) { user = account.current?.username; retry() }
-        if (account.blocked != blocked) { blocked = account.blocked; viewModelScope.launch { arrange() } }
+        if (account.blocked != blocked) {
+            blocked = account.blocked
+            reply.removeBlockedRecipients()
+            viewModelScope.launch { arrange() }
+        }
     }
 
     // Actions
@@ -160,5 +164,9 @@ class TopicStore(val id: Int) : ViewModel() {
 
     fun report() = run(tr("Reported to V2EX")) { client.report(id) }
 
-    fun block(name: String) { account.block(name); notice = tr("Blocked %s", name) }
+    fun block(name: String) {
+        account.block(name)
+        accountChanged()
+        notice = tr("Blocked %s", name)
+    }
 }
