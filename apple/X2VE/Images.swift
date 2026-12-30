@@ -65,6 +65,9 @@ actor ImageLoader {
 
     /// Connect to the avatar server while the list loads, saving the handshake once the list arrives.
     nonisolated func connect() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["X2VE_HOST"] != nil { return }  // Tests stay away from the real site
+        #endif
         var request = URLRequest(url: URL(string: "https://cdn.v2ex.com/")!, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = "HEAD"
         avatars.dataTask(with: request).resume()
