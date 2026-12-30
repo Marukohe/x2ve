@@ -698,4 +698,49 @@ final class AccountTests: XCTestCase {
         waitForSheetToClose()
         see("Body of the topic")
     }
+
+    /// Wherever signing in is asked for, also in the menus that close at the same moment, the form comes up, every time.
+    func testSignInFromMenus() {
+        launch("t/7")
+        see("Body of the topic")
+        let name = app.textFields["用户名"]
+        for (menu, item) in [("更多", "感谢作者"), ("更多", "加入收藏"), ("更多", "举报主题"), ("第 2 楼的操作", "感谢"), ("第 2 楼的操作", "回复")] {
+            tap(menu)
+            tap(item)
+            XCTAssertTrue(name.waitForExistence(timeout: 10), item)
+            Thread.sleep(forTimeInterval: 1)
+            shot("ask-\(item)")
+            tap("关闭")
+            XCTAssertTrue(name.waitForNonExistence(timeout: 5), item)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("第 2 楼的操作")
+        tap("查看对话")
+        XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout: 10))
+    }
+
+    /// Pages opened from one another stay in the app, however they were reached.
+    func testLinksBetweenPages() async throws {
+        launch()
+        tap("ann 的主页")
+        see("第 42 号会员")
+        onPage(app.staticTexts.matching(identifier: "Mock topic")).tap()
+        see("Body of the topic")
+        onPage(app.buttons.matching(identifier: "Test")).tap()  // Its node
+        XCTAssertTrue(app.navigationBars["Test"].waitForExistence(timeout: 10))
+        shot("links-node")
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 10))
+        onPage(app.buttons.matching(identifier: "ann 的主页")).tap()
+        see("I write about tests.")
+        app.links["My topic"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 10))
+        shot("links-topic")
+        XCTAssertEqual(app.state, .runningForeground)
+        let outside = try await get("/outside")
+        XCTAssertFalse(outside.contains("v2ex.com"), outside)
+    }
 }
