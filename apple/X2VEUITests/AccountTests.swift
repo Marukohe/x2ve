@@ -4,6 +4,8 @@ import XCTest
 @MainActor
 final class AccountTests: XCTestCase {
     private let app = XCUIApplication()
+    private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    private static var isFenced = false
     private let host = "http://127.0.0.1:8378"
     /// An iPad, where a list and a page are side by side. The test runner itself is a phone app even there.
     private static let isWide = {
@@ -16,6 +18,12 @@ final class AccountTests: XCTestCase {
         // On its side an iPad shows the sidebar as well; upright it is hidden at first.
         if Self.isWide { XCUIDevice.shared.orientation = ProcessInfo.processInfo.environment["PORTRAIT"] == nil ? .landscapeLeft : .portrait }
         _ = try await get("/reset")
+        // Links to the real site open in Safari, on purpose or by mistake. With the mock site as its proxy they are only noted there.
+        if !Self.isFenced || safari.state == .notRunning {
+            safari.launchArguments = ["-WebKit2HTTPProxy", host, "-WebKit2HTTPSProxy", host]
+            safari.launch()
+            Self.isFenced = true
+        }
     }
 
     // Not async: that would hang after a failure until the time is up.
@@ -80,6 +88,11 @@ final class AccountTests: XCTestCase {
     /// Popovers on an iPad have no button for it; a tap beside them closes them.
     private func closeActions() {
         if Self.isWide { app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.7)).tap() } else { app.buttons["关闭"].firstMatch.tap() }
+    }
+
+    /// Whether a sheet or a popover is open. SwiftUI's sheets are not among `sheets`, but the system marks the space around them.
+    private var hasPanel: Bool {
+        app.sheets.firstMatch.exists || app.popovers.firstMatch.exists || app.descendants(matching: .any)["PopoverDismissRegion"].firstMatch.exists
     }
 
     private func signIn(name: String = "me", password: String = "right") {
@@ -429,8 +442,15 @@ final class AccountTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.7)
             shot("hide-" + name)
             XCTAssertTrue(onPage(titles).isHittable, name, line: line)
-            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '屏蔽 '")).firstMatch.exists, name, line: line)
+            XCTAssertFalse(hasPanel || app.buttons.matching(NSPredicate(format: "label BEGINSWITH '屏蔽 '")).firstMatch.exists, name, line: line)
         }
+        // Without the keyboard the same button does open its actions, and `hasPanel` notices.
+        tap("第 1 楼的操作")
+        see("屏蔽 ann")
+        XCTAssertTrue(hasPanel)
+        closeActions()
+        XCTAssertTrue(app.buttons["屏蔽 ann"].waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
         open()
         shot("hide-0-open")
         onPage(titles).tap()
@@ -456,14 +476,18 @@ final class AccountTests: XCTestCase {
     }
 
     /// V2EX links open inside the app, but this one must leave it.
-    func testOpenInBrowser() {
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    func testOpenInBrowser() async throws {
         launch("t/7")
         see("Body of the topic")
         tap("更多")
         tap("在浏览器中打开")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
-        safari.terminate()
+        var asked = ""
+        for _ in 0..<30 where !asked.contains("www.v2ex.com:443") {
+            try await Task.sleep(for: .milliseconds(500))
+            asked = try await get("/outside")
+        }
+        XCTAssertTrue(asked.contains("www.v2ex.com:443"), asked)
     }
 
     /// The heading is there before the page has loaded.
@@ -517,7 +541,7 @@ final class AccountTests: XCTestCase {
         // Links to other sites open a web page inside the app.
         launch("member/ann")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ann-hub")).firstMatch.tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.webViews.staticTexts["Another site"].waitForExistence(timeout: 15))
     }
 
     func testNewTopic() async throws {

@@ -11,7 +11,7 @@ LOG = sys.argv[1]
 S = {}
 
 def reset():
-    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None,
+    S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None, outside=[],
              replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
     open(LOG, "w").close()
 
@@ -88,7 +88,7 @@ def member(name, part):
         return header + ('<div class="dock_area"><span class="fade">3 days ago</span><span class="gray"><a href="/member/bob">bob</a> <a href="/go/test">Test</a> '
                          '<a href="/t/7#reply1">Mock topic</a></span></div><div class="inner"><div class="reply_content">Written by ann</div></div></div>')
     more = ('<span class="bigger">Hello there</span><span>🏢&nbsp; <strong>Mock</strong> / Tester</span>') if name == "ann" else ''
-    bio = ('<div class="widgets"><a class="social_label" href="https://github.com/ann"><img alt="GitHub"> ann-hub</a></div>'
+    bio = ('<div class="widgets"><a class="social_label" href="http://127.0.0.1:8378/elsewhere"><img alt="GitHub"> ann-hub</a></div>'
            '<div class="cell">I write about <b>tests</b>.</div>') if name == "ann" else ''
     return (f'<div class="box"><div class="cell"><table><tr><td><img class="avatar" src="/a.png"></td><td><h1>{name}</h1>{more}'
             f'<span class="gray">V2EX member #42, joined on 2015-06-01 10:20:30 +08:00</span></td></tr></table></div>{bio}</div>')
@@ -167,13 +167,20 @@ class Handler(BaseHTTPRequestHandler):
         S["once"] += 1
         return ok
 
+    def do_CONNECT(self):
+        """Tests make this the browser's proxy, so whatever would leave the device ends here and is only noted."""
+        S["outside"].append(self.path)
+        self.send("", 403)
+
     def do_GET(self):
         url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
-        if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; S["guard"] = False; return self.send("ok")
+        if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; S["guard"] = False; S["outside"] = []; return self.send("ok")
         if path == "/guard": S["guard"] = True; return self.send("ok")
         if path == "/_captcha": return self.send(png(), kind="image/png")
         if path == "/signin/human": S["check"] = False; return self.redirect("/signin")
         if path == "/log": return self.send(open(LOG).read())
+        if path == "/outside": return self.send("\n".join(S["outside"]))
+        if path == "/elsewhere": return self.send("<h1>Another site</h1>")
         if path == "/": return self.send(page(me, LIST))
         if path == "/signin":  # Stands in for Cloudflare: something only the page itself can offer
             return self.send(page(False, '<a href="/signin/human">I am human</a>' if S["check"] else signin()))
