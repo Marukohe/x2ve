@@ -32,7 +32,7 @@ data class Reply(
 )
 
 /** What the signed-in user has done with a topic. Missing when signed out. */
-data class TopicAccess(val favorited: Boolean, val thanked: Boolean, val canReport: Boolean)
+data class TopicAccess(val favorited: Boolean, val thanked: Boolean, val canReport: Boolean, val linksReplies: Boolean)
 
 data class TopicDetail(
     val id: Int, val title: String, val node: NodeRef?, val author: String, val avatar: String?, val date: Instant?,
