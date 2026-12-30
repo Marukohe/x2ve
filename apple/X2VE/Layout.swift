@@ -152,6 +152,7 @@ struct RouteView: View {
         case .favorites: FeedView(feed: .favorites)
         case .notifications: NotificationsView()
         case .member(let name): MemberView(name: name)
+        case .search(let query): SearchView(query: query).id(query)
         }
     }
 }
@@ -177,7 +178,7 @@ struct SplitRoot: View {
                         if !Platform.isMac, SidebarName.fits(sidebarWidth) { SidebarName() }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { app.showsNodes = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(Color.ink) }
-                                .accessibilityLabel(tr("Find a node"))
+                                .accessibilityLabel(tr("Search"))
                         }
                     }
                 }

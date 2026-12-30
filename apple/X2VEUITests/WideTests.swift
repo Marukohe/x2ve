@@ -85,7 +85,7 @@ final class WideTests: XCTestCase {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-sidebarWidth", "<real>\(width)</real>", "-textScale", "<real>\(scale)</real>"]
             app.launch()
             XCTAssertTrue(app.buttons["技术"].firstMatch.waitForExistence(timeout: 20))
-            XCTAssertTrue(app.buttons["查找节点"].firstMatch.waitForExistence(timeout: 5), "\(scale) \(width)")
+            XCTAssertTrue(app.buttons["搜索"].firstMatch.waitForExistence(timeout: 5), "\(scale) \(width)")
             XCTAssertEqual(app.staticTexts["x2ve"].firstMatch.exists, named, "\(scale) \(width)")
             shot("fit-\(Int(scale * 100))-\(width)")
         }

@@ -45,7 +45,7 @@ struct X2VEApp: App {
         }
         CommandGroup(replacing: .newItem) {
             Button(tr("New topic")) { app.compose() }.keyboardShortcut("n")
-            Button(tr("Find a node")) { app.showsNodes = true }.keyboardShortcut("f")
+            Button(tr("Search")) { app.showsNodes = true }.keyboardShortcut("f")
             Button(tr("Refresh")) { app.refreshes += 1 }.keyboardShortcut("r")
         }
     }
@@ -112,7 +112,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// For screenshots: X2VE_ROUTE=t/123, member/name, drawer, nodes, settings.
+    /// For screenshots: X2VE_ROUTE=t/123, member/name, search/words, drawer, nodes, settings.
     private func openDebugRoute() {
         guard let route = ProcessInfo.processInfo.environment["X2VE_ROUTE"] else { return }
         switch route {
@@ -121,6 +121,7 @@ struct RootView: View {
         case "settings": app.showsSettings = true
         default:
             if route.hasPrefix("t/"), let id = Int(route.dropFirst(2)) { app.path = [.topic(id)] }
+            if route.hasPrefix("search/") { app.show(.search(String(route.dropFirst(7)))) }
             if route.hasPrefix("member/") { app.path = [.member(String(route.dropFirst(7)))] }
         }
     }

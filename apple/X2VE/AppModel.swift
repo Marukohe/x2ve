@@ -7,10 +7,12 @@ enum Route: Hashable {
     case favorites
     case notifications
     case member(String)
+    /// Topics containing these words.
+    case search(String)
 
     var isList: Bool {
         switch self {
-        case .node, .favorites, .notifications: true
+        case .node, .favorites, .notifications, .search: true
         case .topic, .member: false
         }
     }
@@ -124,6 +126,7 @@ final class AppModel {
         case .node(let node): node.title
         case .favorites: tr("Favorites")
         case .notifications: tr("Notifications")
+        case .search(let query): query
         default: feed.title
         }
     }

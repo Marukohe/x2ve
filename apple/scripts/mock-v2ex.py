@@ -15,6 +15,7 @@ def reset():
     S.update(session=S.get("session", 0) + 1, once=100, favorite=False, daily=False, nodes=["alpha", "beta"], thanked=False, unread=2, thanked_replies=[], posted=None,
              replies=[(11, "ann", "First reply", None), (12, "bob", "I agree with this", 11), (13, "spammer", "Buy my things", None)])
     open(LOG, "w").close()
+    S["failed"] = []  # Searches that have failed once
 
 def page(signed_in, main):
     if signed_in:
@@ -29,6 +30,21 @@ def item(id, title, author):
             f'<a class="node" href="/go/test">Test</a> <strong><a href="/member/{author}">{author}</a></strong></span></div>')
 
 LIST = '<div id="Tabs"></div>' + item(7, "Mock topic", "ann") + item(8, "Members only", "ann") + item(9, "Spam topic", "spammer")
+
+def search(query):
+    """Stands in for sov2ex.com. "offline" never gets an answer, since the system asks again by itself; other words fail once."""
+    words, start, newest = query["q"][0], int(query["from"][0]), query["sort"][0] == "created"
+    if words == "nothing": return 200, {"total": 0, "hits": []}
+    if words == "offline": return 0, None
+    status = 429 if words == "busy" else 500 if words == "broken" or words == "halfway" and start else 200
+    if status != 200 and words not in S["failed"]: S["failed"].append(words); return status, {"message": "failed"}
+    if words == "slow" and not newest: time.sleep(4)
+    def hit(n):
+        title = f"{'New' if newest else 'Topic'} {n} about {words}"
+        source = {"id": 7 if n == 0 else 300 + n, "title": title, "content": "Text", "member": "spammer" if n == 1 else "ann", "replies": n, "created": "2026-01-02T03:04:05"}
+        found = {"reply_list.content": [f"A reply with <em>{words}</em> in it"]} if n % 2 else {"content": [f"Some\r\n<em>{words}</em> & more <b>"]}
+        return {"_source": source, "highlight": {**found, "title": [title.replace(words, f"<em>{words}</em>")]}}
+    return 200, {"total": 25, "hits": [hit(n) for n in range(start, min(start + 20, 25))]}
 
 def compose(problem=""):
     return (f'<div class="problem"><ul><li>{problem}</li></ul></div>' if problem else '') + (
@@ -192,6 +208,11 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path); path = url.path; query = parse_qs(url.query); me = self.signed_in
         if path == "/reset": reset(); S["check"] = "check" in query; S["slow"] = "slow" in query; S["guard"] = False; return self.send("ok")
         if path == "/guard": S["guard"] = True; return self.send("ok")
+        if path == "/api/search":
+            self.log(path=path, q=query["q"][0], sort=query["sort"][0], start=query["from"][0], cookie=self.headers.get("Cookie"))
+            status, answer = search(query)
+            if not status: self.close_connection = True; return  # As if there were no network
+            return self.send(json.dumps(answer), status, kind="application/json")
         if path == "/_captcha": return self.send(png(), kind="image/png")
         if path == "/signin/human": S["check"] = False; return self.redirect("/signin")
         if path == "/log": return self.send(open(LOG).read())
