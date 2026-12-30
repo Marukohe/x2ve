@@ -89,7 +89,7 @@ def member(name, part):
                          '<a href="/t/7#reply1">Mock topic</a></span></div><div class="inner"><div class="reply_content">Written by ann</div></div></div>')
     more = ('<span class="bigger">Hello there</span><span>🏢&nbsp; <strong>Mock</strong> / Tester</span>') if name == "ann" else ''
     bio = ('<div class="widgets"><a class="social_label" href="http://127.0.0.1:8378/elsewhere"><img alt="GitHub"> ann-hub</a></div>'
-           '<div class="cell">I write about <b>tests</b>.</div>') if name == "ann" else ''
+           '<div class="cell">I write about <b>tests</b>. <a href="https://www.v2ex.com/t/7">My topic</a></div>') if name == "ann" else ''
     return (f'<div class="box"><div class="cell"><table><tr><td><img class="avatar" src="/a.png"></td><td><h1>{name}</h1>{more}'
             f'<span class="gray">V2EX member #42, joined on 2015-06-01 10:20:30 +08:00</span></td></tr></table></div>{bio}</div>')
 

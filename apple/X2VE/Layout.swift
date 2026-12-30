@@ -191,10 +191,9 @@ struct SplitRoot: View {
         } detail: {
             if let first = app.path.first {
                 NavigationStack(path: above(first)) {
-                    RouteView(route: first).modifier(HeldWidth()).navigationDestination(for: Route.self) { RouteView(route: $0).modifier(HeldWidth()) }
+                    page(first).navigationDestination(for: Route.self) { page($0) }
                 }
                 .id(first)
-                .routes { app.path.append($0) }
             } else {
                 VStack(spacing: 14) {
                     Image(systemName: "text.bubble").font(.system(size: 34, weight: .light))
@@ -221,6 +220,11 @@ struct SplitRoot: View {
             try? await Task.sleep(for: .seconds(2))
             SignInModel.prepare()
         }
+    }
+
+    /// Each page gets the routes itself: beside a list, those around the stack do not reach the pages pushed onto it.
+    private func page(_ route: Route) -> some View {
+        RouteView(route: route).modifier(HeldWidth()).routes { app.path.append($0) }
     }
 
     /// Changes only once a drag has ended, because rebuilding the title bar takes long enough to notice.
