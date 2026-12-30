@@ -7,9 +7,9 @@ final class ReplyLayoutTests: XCTestCase {
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ style: String) {
+    private func launch(_ style: String, topic: Int = 200) {
         app.launchEnvironment["X2VE_HOST"] = "http://127.0.0.1:8378"
-        app.launchEnvironment["X2VE_ROUTE"] = "t/200"
+        app.launchEnvironment["X2VE_ROUTE"] = "t/\(topic)"
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)", "-account", "", "-blocked", "()"]
             + (style.isEmpty ? [] : ["-replyStyle", style])
         app.launch()
@@ -91,5 +91,51 @@ final class ReplyLayoutTests: XCTestCase {
         XCTAssertTrue(row.label.contains("楼中楼"), row.label)
         sleep(1)
         shot("layout-settings")
+    }
+
+    /// Code wraps inside its box, however narrow, and only the table scrolls sideways.
+    func testCodeWraps() {
+        launch("nested", topic: 300)
+        let window = app.windows.firstMatch.frame
+        func code(_ text: String, _ index: Int = 0) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).element(boundBy: index)
+        }
+        func check(_ element: XCUIElement, lines: CGFloat, _ name: String) -> CGRect {
+            for _ in 0..<12 where !element.exists || element.frame.maxY > window.maxY - 60 { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(element.exists, name)
+            let frame = element.frame
+            XCTAssertGreaterThanOrEqual(frame.minX, window.minX, name)
+            XCTAssertLessThanOrEqual(frame.maxX, window.maxX - 16, name)
+            XCTAssertGreaterThan(frame.height, lines * 17, name)
+            return frame
+        }
+        shot("code-topic")
+        // The code has 8 lines of its own, the address one.
+        let whole = check(code("fun labels"), lines: 9, "indented")
+        let address = check(code("0123456789abcdef"), lines: 2, "address")
+        XCTAssertEqual(address.minX, whole.minX, accuracy: 1)
+        let cell = app.staticTexts["Column 1"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 5))
+        let last = app.staticTexts["Column 8"].firstMatch
+        if last.frame.maxX > window.maxX {
+            let before = cell.frame.minX
+            cell.swipeLeft()
+            XCTAssertLessThan(cell.frame.minX, before - 40)
+        }
+        shot("code-table")
+        app.swipeUp()
+        sleep(1)
+        shot("code-replies")
+        _ = check(code("print(sum"), lines: 1, "long line")
+        let narrow = check(code("0123456789abcdef", 1), lines: 1, "nested address")
+        XCTAssertGreaterThan(narrow.minX, address.minX + 30)
+        let nested = check(code("fun labels", 1), lines: 9, "nested and indented")
+        XCTAssertGreaterThanOrEqual(nested.height, whole.height)
+        sleep(1)
+        shot("code-nested")
+        code("fun labels", 1).press(forDuration: 1.2)
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label == '拷贝'")).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "Code can no longer be selected")
+        shot("code-selected")
     }
 }
