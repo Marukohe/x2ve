@@ -170,6 +170,69 @@ final class WideTests: XCTestCase {
         handle.doubleTap()
     }
 
+    /// The sidebar marks a list only while the column beside it shows that list; against the mock site.
+    func testSidebarFollowsList() async throws {
+        let host = "http://127.0.0.1:8378"
+        _ = try await URLSession.shared.data(from: URL(string: host + "/reset")!)
+        app.launchEnvironment["X2VE_HOST"] = host
+        launch()
+        let handle = app.buttons["调整侧栏大小"], hot = app.buttons["最热"].firstMatch, account = app.buttons["账号"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 20))
+        /// Other columns have selected buttons of their own, such as the order of search results.
+        func marked() -> [String] {
+            app.buttons.matching(NSPredicate(format: "isSelected == true")).allElementsBoundByIndex.filter { $0.frame.maxX <= handle.frame.midX }.map(\.label)
+        }
+        func backToHot(line: UInt = #line) {
+            hot.tap()
+            XCTAssertTrue(app.navigationBars["最热"].waitForExistence(timeout: 10), line: line)
+            XCTAssertEqual(marked(), ["最热"], line: line)
+        }
+        backToHot()  // Whatever an earlier run left
+
+        // A page beside the list changes nothing.
+        let topic = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mock topic'")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 20))
+        topic.tap()
+        XCTAssertTrue(app.buttons["更多"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(marked(), ["最热"])
+        shot("follow-1-topic")
+
+        app.buttons["搜索"].firstMatch.tap()
+        let words = app.textFields["搜索节点和主题"]
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        words.tap()
+        words.typeText("lamp\n")
+        XCTAssertTrue(app.navigationBars["lamp"].waitForExistence(timeout: 10))
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(marked(), [])
+        shot("follow-2-search")
+        backToHot()
+        shot("follow-3-back")
+
+        app.buttons["登录"].firstMatch.tap()
+        for (field, text) in [(app.textFields["用户名"], "me"), (app.secureTextFields["密码"], "right"), (app.textFields["图中的验证码"], "abcd")] {
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(text)
+        }
+        let submit = app.buttons["submit-signin"]
+        await fulfillment(of: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: submit)], timeout: 20)  // The captcha has to load
+        submit.tap()
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        XCTAssertTrue(submit.waitForNonExistence(timeout: 15))
+        for name in ["收藏", "提醒"] {
+            account.tap()
+            let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.tap()
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10))
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(marked(), [], name)
+            shot("follow-4-" + name)
+            backToHot()
+        }
+    }
+
     func testColumns() {
         launch()
         XCTAssertTrue(app.staticTexts["选择一个主题"].waitForExistence(timeout: 20))
