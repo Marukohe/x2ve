@@ -21,6 +21,31 @@ Reading works by parsing web pages and needs no login. Requests send `Accept-Lan
 - A redirect to `/signin` means login is required; a 404 or a redirect to `/` means the content does not exist or is not accessible.
 - Pages are cached on disk: show the cache first, then refresh; keep cached content when offline. The official API allows 600 requests per IP per hour.
 
+## Search
+
+One field, behind the magnifier, finds both nodes and topics.
+
+- Typing only filters the list of nodes, on the device. Return, or the row "Search topics for …" above the nodes, searches topics; no words are sent before that. Leading and trailing spaces are dropped, and nothing happens without words.
+- Where a node is chosen for a new topic, the field finds nodes only: no such row, and Return does nothing.
+- V2EX has no search of its own. sov2ex.com, an independent index, answers: `GET https://www.sov2ex.com/api/search`, never with V2EX's cookies.
+
+| Parameter | Value |
+|---|---|
+| `q` | The words, percent-encoded, `+` as `%2B` |
+| `sort` | `sumup` for the best match (default), `created` for the newest |
+| `order` | `0`, descending |
+| `operator` | `and`: all words must occur |
+| `from`, `size` | Start of the page and `20`. `from + size` over 1000 is refused, so stop there |
+
+- The answer is `{total, hits: [{_source: {id, title, content, member, replies, created}, highlight: {title, content, "postscript_list.content", "reply_list.content"}}]}`. `highlight` and each of its lists may be missing. `created` is UTC without a zone, when the topic was posted.
+- Highlights are plain text, not HTML: only `<em>` and `</em>` are marks, any other `<`, `>` or `&` belongs to the text. Collapse whitespace.
+- A result shows the title, up to three lines of excerpt, then author, age and number of replies. Matches have the accent color. The excerpt is the first highlight of `content`, else of `postscript_list.content`, else of `reply_list.content`, which starts with "Reply · "; without any, the start of the content. A marked title may be only a part, so mark that part inside the whole title.
+- Results open as a list, like a node: in the list column of wide windows. The title is the words. Below the two orders stands "Results from sov2ex.com". Coming back from a topic does not search again.
+- The next page loads at the end of the list. Leave out topics already shown. If it fails, keep the list and offer a retry there.
+- Only the answer to the latest question counts, whatever order answers arrive in. Changing the order clears the list; a failed refresh keeps it.
+- No results, no connection, too many requests (403, 429) and any other failure each have their own words. The last three offer a retry; nothing is repeated by itself.
+- Topics by blocked users are hidden as in other lists. The service does not say who wrote a matching reply, so that excerpt cannot be filtered.
+
 ## Content blocks
 
 HTML content is converted to blocks. Clients render only blocks and never use a WebView.
@@ -90,7 +115,7 @@ Conversation = the chain of parents back to the origin, plus direct replies to t
 - A new topic is posted once the request ends on `/t/{id}`, even if that page does not load. Otherwise show the page's `.problem`; without one, say that it may have gone through.
 - A title is required and has up to 120 characters, the content is optional and has up to 20000, both counted in UTF-16 units.
 - Preview a topic with POST `/preview/markdown` and `md`, `topic_content=1`.
-- The button for a new topic is at the top of every topic list except the favorites. On a node's page the node is already chosen. The draft (title, content, node) stays on the device until the topic is posted. Afterwards, open the new topic.
+- The button for a new topic is at the top of every topic list except the favorites and search results. On a node's page the node is already chosen. The draft (title, content, node) stays on the device until the topic is posted. Afterwards, open the new topic.
 - While reading, only a round button at the bottom right offers to reply; thanking and favorites are in the menu at the top. The field opens on the topic screen, on top of the keyboard. Opening it must not redraw the topic.
 - Choosing to answer a reply always ends with the keyboard up. The closing sheet can take the focus back, so check once it is gone and focus again.
 - Hide the keyboard before another screen covers the topic. On return, keep the draft and the reply being answered, but leave the keyboard down.

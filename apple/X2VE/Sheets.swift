@@ -28,8 +28,9 @@ struct NodesSheet: View {
             SheetHeader(title: choose == nil ? tr("All nodes") : tr("Choose a node"))
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.soft)
-                TextField(tr("Search nodes"), text: $query).font(.app(16))
+                TextField(choose == nil ? tr("Search nodes and topics") : tr("Search nodes"), text: $query).font(.app(16))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(choose == nil ? .search : .done).onSubmit(searchTopics)
             }
             .padding(.horizontal, 14).frame(minHeight: Platform.size(44, mac: 32)).background(Color.card, in: Capsule())
             .padding(.horizontal, 18).padding(.bottom, 12)
@@ -40,11 +41,13 @@ struct NodesSheet: View {
             }
 
             ScrollView {
+                if !words.isEmpty { topicSearch }
                 if nodes.isEmpty {
                     if let error { StatusView(title: error) { Task { await load() } } }
                     else { ProgressView().padding(.vertical, 120) }
                 } else if results.isEmpty {
-                    StatusView(title: tr("No matching node"))
+                    // The row above still leads somewhere.
+                    if words.isEmpty { StatusView(title: tr("No matching node")) }
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(results) { node in NodeRow(node: node, choose: choose) }
@@ -61,6 +64,30 @@ struct NodesSheet: View {
             let found = await Self.search(nodes, query)
             if !Task.isCancelled, results != found { results = found }
         }
+    }
+
+    /// What to look for in topics; empty while only a node is wanted.
+    private var words: String { choose == nil ? query.trimmingCharacters(in: .whitespacesAndNewlines) : "" }
+
+    /// Only when asked: the words go to another service.
+    private func searchTopics() {
+        guard !words.isEmpty else { return }
+        dismiss()
+        app.show(.search(words))
+    }
+
+    private var topicSearch: some View {
+        Button(action: searchTopics) {
+            HStack(spacing: 12) {
+                Image(systemName: "text.magnifyingglass").font(.system(size: Platform.size(17, mac: 14))).foregroundStyle(Color.brand).frame(width: 22)
+                Text(tr("Search topics for “\(words)”")).font(.app(16)).foregroundStyle(Color.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.soft)
+            }
+            .padding(.horizontal, 16).frame(minHeight: Platform.size(50, mac: 36)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).cardSurface().padding(.horizontal, 18).padding(.bottom, 12)
+        .accessibilityIdentifier("search-topics")
     }
 
     private func load() async {
