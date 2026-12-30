@@ -4,6 +4,7 @@ Hand-written after the site's public scripts and other clients, not captured fro
 Received actions are written to a file. GET /reset starts over.
 """
 import json, pathlib, re, struct, sys, time, zlib
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -68,6 +69,26 @@ def talk(signed_in):
     S["replies"], kept = [(i, a, t.replace("\n", "<br>"), None) for i, (a, t) in enumerate(TALK, 301)], S["replies"]
     html = topic(200, signed_in); S["replies"] = kept
     return html
+
+CODE = '''fun labels(items: List<String>): String {
+    val names = items.filter { it.isNotBlank() }.map { it.trim() }.sortedBy { it.lowercase() }.joinToString(", ")
+    if (names.isEmpty()) {
+        return "nothing"  // 没有内容时返回一个固定的说明，这一行注释故意写得很长，用来检查中文在代码块里的换行
+    }
+
+    return names
+}'''
+TOKEN = "https://example.com/files/" + "0123456789abcdef" * 8
+
+def code_topic(signed_in):
+    """Long lines, indented code and strings without spaces, in the topic and in ever narrower replies, and a wide table."""
+    def block(text): return f"<pre><code>{escape(text)}</code></pre>"
+    table = "<table><tr>" + "".join(f"<th>Column {i}</th>" for i in range(1, 9)) + "</tr><tr>" + "".join(f"<td>Value {i}</td>" for i in range(1, 9)) + "</tr></table>"
+    texts = [("ann", "Short code:" + block("x = 1")), ("bob", "@ann #1 A long line:" + block("print(sum(number * number for number in range(1, 1000) if number % 3 == 0))")),
+             ("cat", "@bob #2 No spaces:" + block(TOKEN)), ("dan", "@cat #3 Indented:" + block(CODE))]
+    S["replies"], kept = [(i, a, t, None) for i, (a, t) in enumerate(texts, 401)], S["replies"]
+    html = topic(300, signed_in); S["replies"] = kept
+    return html.replace("<p>Body of the topic</p>", "<p>Code:</p>" + block(CODE) + block(TOKEN) + table)
 
 FIXTURES = pathlib.Path(__file__).parents[2] / "spec/fixtures"
 
@@ -181,6 +202,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/t/") and S.get("slow"): time.sleep(4)
         if path == "/t/7": return self.send(page(me, topic(7, me)))
         if path == "/t/200": return self.send(page(me, talk(me)))
+        if path == "/t/300": return self.send(page(me, code_topic(me)))
         if path == "/t/100": return self.send(long_topic(me, int(query.get("p", ["1"])[0])))
         if path == "/go/perf": return self.send(long_list(int(query["p"][0])))
         if path == "/api/nodes/list.json": return self.send(all_nodes(), kind="application/json")

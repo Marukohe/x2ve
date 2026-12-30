@@ -112,8 +112,8 @@ private fun BlockView(block: Block, size: Int, color: Color) {
                 }
             }
         }
-        is Block.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.subtle).horizontalScroll(rememberScrollState())) {
-            Text(block.text, Modifier.padding(14.dp), color = Palette.ink, softWrap = false, style = font(14, spacing = 1.45f, family = FontFamily.Monospace))
+        is Block.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.subtle)) {
+            Text(block.text, Modifier.padding(14.dp), color = Palette.ink, style = font(14, spacing = 1.45f, family = FontFamily.Monospace))
         }
         is Block.Image -> ContentImage(block.url, block.link)
         is Block.Table -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.subtle).horizontalScroll(rememberScrollState())) {

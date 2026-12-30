@@ -53,12 +53,11 @@ struct RichContent: View {
                 }
             })
         case .code(let source):
-            AnyView(ScrollView(.horizontal) {
-                Text(source).font(.app(14, design: .monospaced)).lineSpacing(4).foregroundStyle(Color.ink)
-                    .textSelection(.enabled).fixedSize().padding(14)
-            }
-            .scrollIndicators(.hidden)
-            .background(Color.subtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous)))
+            AnyView(Text(source).font(.app(14, design: .monospaced)).lineSpacing(4).foregroundStyle(Color.ink)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                .background(Color.subtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous)))
         case .image(let url, let link):
             AnyView(ContentImage(url: url, link: link))
         case .table(let rows):
