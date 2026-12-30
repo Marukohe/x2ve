@@ -216,7 +216,7 @@ struct SplitRoot: View {
             width = new
         }
         // Without room for all three, the sidebar lies over the list, so put it away after a choice.
-        .onChange(of: app.selections) { if width < 1000 { withAnimation { columns = .doubleColumn } } }
+        .onChange(of: app.selections) { if width < 1000 || SidebarResize.shared.isOverPages { withAnimation { columns = .doubleColumn } } }
         .task {
             try? await Task.sleep(for: .seconds(2))
             SignInModel.prepare()
@@ -336,6 +336,9 @@ final class SidebarResize {
         controller?.width = width
         UserDefaults.standard.set(width, forKey: SidebarSize.key)
     }
+
+    /// Whether the sidebar covers part of the list instead of having its own room. The system decides that by the size and turn of the screen.
+    var isOverPages: Bool { controller?.splitViewController?.displayMode == .twoOverSecondary }
 
     /// Where the edge is now, also in the middle of a glide.
     var current: Double? { isActive ? width : nil }
