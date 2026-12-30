@@ -101,6 +101,14 @@ class CoreTest {
         assertEquals(listOf(3, 8, 10, 5, 6), Conversation(replies.reversed()).recipients("me").map { it.floor })
     }
 
+    @Test fun replyRecipientsIgnoreTrailingPeriods() {
+        val replies = listOf(
+            reply(1, "ann", "@me.too"), reply(2, "bob", "Thanks @Me."), reply(3, "cat", "@me..."),
+            reply(4, "dan", "@me."), reply(5, "bob", "unrelated"), reply(6, "dan", "another topic"),
+        )
+        assertEquals(listOf(2, 3, 4, 1), Conversation(replies).recipients("me").map { it.floor })
+    }
+
     @Test fun threadRows() {
         val first = listOf(
             reply(1, "ann", "First"), reply(2, "bob", "Second"), reply(3, "cat", "@ann to floor 1"),
