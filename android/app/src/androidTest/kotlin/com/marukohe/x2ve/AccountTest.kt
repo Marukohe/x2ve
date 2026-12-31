@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.webkit.CookieManager
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -802,6 +803,10 @@ class AccountTest {
 
     /** Cloudflare may guard the page of the daily reward. The check is the user's; the rest goes on by itself. */
     @Test fun dailyRewardBehindHumanCheck() {
+        // Signing in imports WebView cookies, including the mock's check from the previous run.
+        instrumentation.runOnMainSync {
+            CookieManager.getInstance().setCookie(HOST, "cf_clearance=; Max-Age=0; Path=/")
+        }
         launch()
         tap("打开侧栏")
         tap("登录")
@@ -813,6 +818,7 @@ class AccountTest {
         see("验证通过后会自动完成签到")
         Thread.sleep(3000)
         shot("daily-check")
+        assertFalse(get("/log").contains("/mission/daily/redeem"))
         // The link is right below the sheet's note; web pages are out of reach for the usual matchers.
         val note = rule.onNode(hasText("验证通过后会自动完成签到", substring = true)).fetchSemanticsNode()
         val y = note.positionOnScreen.y + note.size.height + 40 * instrumentation.targetContext.resources.displayMetrics.density
@@ -864,13 +870,26 @@ class AccountTest {
     @Test fun replyLayouts() {
         launch(Route.Topic(200))
         see("第 1 楼的操作")
-        fun top(floor: Int) = rule.onNode(hasContentDescription("第 $floor 楼的操作")).getUnclippedBoundsInRoot().top
+        val list = rule.onNode(hasScrollToKeyAction() and hasAnyDescendant(hasContentDescription("楼的操作", substring = true)))
+        // Topic 200 starts at reply ID 301. The two floors can be a whole thread apart,
+        // so compare their positions in the lazy list, not coordinates in different viewports.
+        fun index(floor: Int): Int {
+            val key = 300 + floor
+            val label = "第 $floor 楼的操作"
+            list.performScrollToKey(key)
+            see(label)
+            rule.onNode(hasContentDescription(label)).assertIsDisplayed()
+            return list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+        }
         for (style in ReplyStyle.entries) {
             instrumentation.runOnMainSync { settings.replyStyle = style }
             rule.waitForIdle()
             Thread.sleep(900)
             shot("layout-$style")
-            assertEquals(style.isThreaded, top(3) < top(2))
+            val third = index(3)
+            val second = index(2)
+            assertTrue("$style: #3=$third, #2=$second", third >= 0 && second >= 0 && third != second)
+            assertEquals(style.name, style.isThreaded, third < second)
         }
     }
 
