@@ -8,6 +8,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.input.key.Key
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -31,9 +33,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -48,6 +53,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -80,6 +86,7 @@ class AccountTest {
             val preferences = context.getSharedPreferences("test", Context.MODE_PRIVATE)
             preferences.edit().clear().commit()
             context.cacheDir.resolve("test-pages").deleteRecursively()
+            InstrumentationRegistry.getArguments().getString("appearance")?.let { settings.appearance = Appearance.valueOf(it) }
             settings.language = Language.Simplified
             settings.replyStyle = ReplyStyle.Tree
             context.start(preferences, HOST)
@@ -90,7 +97,10 @@ class AccountTest {
 
     /** Keeps a picture of where a test stopped. */
     @get:Rule(order = 1) val watcher = object : TestWatcher() {
-        override fun failed(e: Throwable, description: Description) = shot("failed-${description.methodName}")
+        override fun failed(e: Throwable, description: Description) {
+            // A launch failure may leave no window to capture. Preserve the original failure.
+            runCatching { shot("failed-${description.methodName}") }.onFailure { e.addSuppressed(it) }
+        }
         override fun finished(description: Description) { scenario?.close() }
     }
 
@@ -101,7 +111,11 @@ class AccountTest {
 
     private fun shot(name: String) {
         val folder = instrumentation.targetContext.getExternalFilesDir("shots")!!.apply { mkdirs() }
-        folder.resolve("$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Capture only our Compose window, excluding the keyboard, notifications and other apps.
+        val dialogs = rule.onAllNodes(isDialog())
+        val window = if (dialogs.fetchSemanticsNodes().isNotEmpty()) dialogs.onFirst() else rule.onAllNodes(isRoot()).onFirst()
+        val image = window.captureToImage().asAndroidBitmap()
+        folder.resolve("$name.png").outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     private fun field(label: String) = rule.onNode(hasSetTextAction() and hasContentDescription(label))
@@ -114,6 +128,8 @@ class AccountTest {
         field("用户名").performTextReplacement(name)
         field("密码").performTextReplacement(password)
         field("图中的验证码").performTextReplacement("abcd")
+        // Test credentials belong to the mock server. A prompt to save them can steal focus from the reply field.
+        scenario!!.onActivity { it.getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel() }
         shot("sign-in")
         rule.onAllNodesWithText("登录").onLast().performClick()
     }
@@ -200,6 +216,8 @@ class AccountTest {
         see("Body of the topic")
         tap("写回复"); signIn(); gone("用户名")
         rule.waitUntil(10_000) { account.current != null }
+        // Wait for the sign-in window to release the IME before opening the floor menu.
+        rule.waitUntil(10_000) { !isKeyboardVisible && hasWindowFocus }
         tap("第 $floor 楼的操作"); tap("回复")
         waitForKeyboard()
     }
@@ -437,12 +455,16 @@ class AccountTest {
         tap("预览"); see("@bob @ann @spammer")
         tap("收起键盘")
         rule.waitUntil(10_000) { !isKeyboardVisible }
+        gone("收起键盘")
+        field("写回复").assertIsNotFocused()
+        shot("reply-before-block")
         // A real touch must reach the floor menu while the reply bar is still open.
         rule.onNode(hasContentDescription("第 1 楼的操作")).performTouchInput { click() }
         tap("屏蔽 ann"); see("已屏蔽 ann")
         see("回复 2 人：bob、spammer")
         gone("继续编辑")
         assertEquals("both", text(field("写回复")))
+        shot("reply-after-block")
         tap("发送"); see("回复已发送")
         assertEquals(listOf("@bob @spammer both" to ""), postedReplies())
     }
@@ -452,7 +474,10 @@ class AccountTest {
         field("写回复").performTextInput("one")
         tap("收起键盘")
         rule.waitUntil(10_000) { !isKeyboardVisible }
-        tap("第 2 楼的操作"); tap("屏蔽 bob"); see("已屏蔽 bob")
+        gone("收起键盘")
+        field("写回复").assertIsNotFocused()
+        rule.onNode(hasContentDescription("第 2 楼的操作")).performTouchInput { click() }
+        tap("屏蔽 bob"); see("已屏蔽 bob")
         see("#2 bob：")
         tap("加人"); see("完成")
         recipient("bob").assertDoesNotExist()
@@ -514,6 +539,9 @@ class AccountTest {
         // A tap on the topic only hides the keyboard, and what was written stays.
         rule.onAllNodesWithText("ann").onFirst().performClick()
         rule.waitUntil(10_000) { !isKeyboardVisible }
+        // Compose applies the IME transition after the platform reports it. Keep the draft until both agree.
+        gone("收起键盘")
+        editor.assertIsNotFocused()
         assertEquals("**bold**\n\n- one\n- two", text(editor))
         assertEquals(1, app.path.size)
         editor.performTextReplacement("")
@@ -624,6 +652,24 @@ class AccountTest {
         val sent = get("/log").trim().lines().filter { "/write" in it }
         assertEquals(2, sent.size)
         assertTrue(sent[1], "\"ok\": true, \"title\": \"Hello\", \"content\": \"**bold** & 50% + b\", \"node\": \"python\", \"syntax\": \"markdown\"" in sent[1])
+    }
+
+    @Test fun codeInTheTopicAndNestedReplies() {
+        launch(Route.Topic(300))
+        instrumentation.runOnMainSync { settings.replyStyle = ReplyStyle.Nested }
+        see("fun labels")
+        val list = rule.onNode(hasScrollToKeyAction() and hasAnyDescendant(hasText("fun labels", substring = true)))
+        shot("code-topic")
+        rule.onAllNodes(hasText("fun labels", substring = true)).onFirst().performTouchInput {
+            longClick(androidx.compose.ui.geometry.Offset(width * 0.15f, 10.dp.toPx()))
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1 }
+        shot("code-selection")
+        list.performTouchInput { click() }
+        list.performScrollToKey(403)
+        see("No spaces:")
+        rule.onNode(hasContentDescription("第 3 楼的操作")).assertIsDisplayed()
+        shot("code-replies")
     }
 
     private fun searchRequests() = get("/log").lineSequence().filter { it.isNotBlank() }.map { org.json.JSONObject(it) }
@@ -795,6 +841,12 @@ class AccountTest {
         assertTrue(log, "/unfavorite/node/2" in log)
     }
 
+    private val hasWindowFocus: Boolean get() {
+        var focused = false
+        scenario!!.onActivity { focused = it.hasWindowFocus() }
+        return focused
+    }
+
     private val isKeyboardVisible: Boolean get() {
         var isVisible = false
         scenario!!.onActivity { isVisible = ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
@@ -869,5 +921,7 @@ class AccountTest {
         shot("layout-settings")
     }
 
-    private companion object { const val HOST = "http://127.0.0.1:8378" }
+    private companion object {
+        val HOST = "http://127.0.0.1:" + (InstrumentationRegistry.getArguments().getString("port")?.toInt() ?: 8378)
+    }
 }

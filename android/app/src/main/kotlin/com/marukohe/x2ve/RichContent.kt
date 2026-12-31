@@ -37,6 +37,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,9 @@ import com.marukohe.x2ve.core.Span
 /** What tapping a link does here. Sheets close first. */
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 val LocalShowImage = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+// Some devices map the system monospace family to the user's proportional font.
+private val codeFont = FontFamily(Font(R.font.jetbrains_mono_nl))
 
 /** Topics, nodes and members on the site open directly in the app. */
 fun route(url: String): Route? {
@@ -113,7 +117,7 @@ private fun BlockView(block: Block, size: Int, color: Color) {
             }
         }
         is Block.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.subtle)) {
-            Text(block.text, Modifier.padding(14.dp), color = Palette.ink, style = font(14, spacing = 1.45f, family = FontFamily.Monospace))
+            Text(block.text, Modifier.padding(14.dp), color = Palette.ink, style = font(14, spacing = 1.45f, family = codeFont))
         }
         is Block.Image -> ContentImage(block.url, block.link)
         is Block.Table -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.subtle).horizontalScroll(rememberScrollState())) {
@@ -138,7 +142,7 @@ private fun styled(spans: List<Span>): AnnotatedString {
             for (span in spans) {
                 val style = SpanStyle(
                     fontWeight = if (span.bold) FontWeight.SemiBold else null, fontStyle = if (span.italic) FontStyle.Italic else null,
-                    fontFamily = if (span.code) FontFamily.Monospace else null, background = if (span.code) codeBackground else Color.Unspecified,
+                    fontFamily = if (span.code) codeFont else null, background = if (span.code) codeBackground else Color.Unspecified,
                     textDecoration = if (span.strike) TextDecoration.LineThrough else null, color = if (span.link != null) accent else Color.Unspecified,
                 )
                 val link = span.link

@@ -22,8 +22,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.marukohe.x2ve.core.Block
@@ -42,16 +43,35 @@ class CodeBlockTest {
     @get:Rule val rule = createComposeRule()
     private val horizontalScroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
 
-    private fun wrapped(source: String): TextLayoutResult {
+    private fun layoutOf(source: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(source).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
-        val layout = results.single()
+        return results.single()
+    }
+
+    private fun wrapped(source: String): TextLayoutResult {
+        val layout = layoutOf(source)
         assertEquals(source, layout.layoutInput.text.text)
-        assertEquals(FontFamily.Monospace, layout.layoutInput.style.fontFamily)
         assertTrue(layout.lineCount > source.lines().size)
         assertFalse(layout.hasVisualOverflow)
         assertEquals(source.length, layout.getLineEnd(layout.lineCount - 1))
         return layout
+    }
+
+    @Test fun blockAndInlineCodeUseFixedWidthGlyphs() {
+        val sample = "iiiiWWWW"
+        rule.setContent {
+            X2VETheme {
+                RichContent(listOf(Block.Code(sample), Block.Paragraph(listOf(Span("val "), Span(sample, code = true)))), 17)
+            }
+        }
+        // The system's monospace family can resolve to a proportional font. Compare actual advances.
+        for (text in listOf(sample, "val $sample")) {
+            val layout = layoutOf(text)
+            val start = text.indexOf(sample)
+            fun width(from: Int) = (from until from + 4).sumOf { layout.getBoundingBox(it).width.toDouble() }
+            assertEquals(text, width(start), width(start + 4), 1.0)
+        }
     }
 
     @Test fun codeFitsTheTopicAndNarrowReplies() {
@@ -105,5 +125,7 @@ class CodeBlockTest {
         }
         val range = rule.onNode(horizontalScroll).fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
         assertTrue(range.maxValue() > 0f)
+        rule.onNode(horizontalScroll).performTouchInput { swipeLeft() }
+        rule.waitUntil(5_000) { range.value() > 0f }
     }
 }
