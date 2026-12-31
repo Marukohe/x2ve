@@ -309,7 +309,8 @@ struct ReplyBar: View {
         .overlay { if !state.isActive { button.transition(.opacity) } }
         .glassBar(isWriting: state.isActive)
         .overlay { MentionPopup(state: state) }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        // Without a minimum the frame would never get narrower than the width it is measured for.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, 12).padding(.trailing, state.isActive ? 0 : 6).padding(.vertical, 8)
         .readableWidth()
