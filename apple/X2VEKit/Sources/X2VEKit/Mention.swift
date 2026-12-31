@@ -54,6 +54,12 @@ public enum Mention {
         return people
     }
 
+    /// Leaves out whoever is being answered, since they are named already, and whoever `isHidden`: the user and everyone they blocked.
+    public static func offered(_ people: [Person], answering: [String], isHidden: (String) -> Bool) -> [Person] {
+        let answered = Set(answering.map { $0.lowercased() })
+        return people.filter { !answered.contains($0.id) && !isHidden($0.name) }
+    }
+
     /// Those with `name` in theirs, whatever the case. Names that start with it come first; otherwise the order stays.
     public static func matches(_ name: String, in people: [Person]) -> [Person] {
         guard !name.isEmpty else { return people }

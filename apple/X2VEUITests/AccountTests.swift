@@ -740,10 +740,6 @@ final class AccountTests: XCTestCase {
 
     /// Text that only looks like a name, and names nobody picked.
     func testMentionNotPicked() async throws {
-        launch("t/201")
-        tap("第 6 楼的操作")
-        tap("屏蔽 spammer")
-        see("已屏蔽 spammer")
         openReply(201)
         editor.typeText("me@")
         Thread.sleep(forTimeInterval: 1)
@@ -759,9 +755,30 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.last?.contains(#""content": "me@b.c @nobody", "parent": """#) == true, "\(log)")
     }
 
+    /// Whoever is blocked while the topic is open is no longer offered, not even its author.
+    func testMentionWithoutBlocked() async throws {
+        openReply(201)
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        tap("收起键盘")  // The empty bar closes
+        for (floor, name) in [(6, "spammer"), (5, "ann")] {  // ann wrote the topic
+            tap("第 \(floor) 楼的操作")
+            tap("屏蔽 \(name)")
+            see("已屏蔽 \(name)")
+        }
+        tap("写回复")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "bob", "fay"])
+        shot("mention-6-blocked")
+        editor.typeText("an")
+        expectMentions(["dan"])
+    }
+
     /// With a real keyboard. Without people to pick, the keys do what they always did.
     func testMentionKeys() async throws {
-        // The simulator gets neither XCTest's constant for Return nor any Escape, so Escape has to be tried by hand.
+        // The simulator gets neither XCTest's constant for Return nor any Escape, so Escape has to be tried on a Mac.
         let returnKey = "\n"
         openReply(201)
         editor.typeText("@")

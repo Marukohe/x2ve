@@ -380,6 +380,18 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(Mention.matches("ann.", in: people), [])
     }
 
+    func testMentionOffered() {
+        let people = ["Dan", "Cat", "spammer", "Ann", "me", "bob"].map { Mention.Person(name: $0, avatar: nil) }
+        func offered(_ answering: [String] = [], hidden: [String] = []) -> [String] {
+            Mention.offered(people, answering: answering) { hidden.contains($0.lowercased()) }.map(\.name)
+        }
+        XCTAssertEqual(offered(), ["Dan", "Cat", "spammer", "Ann", "me", "bob"])
+        XCTAssertEqual(offered(hidden: ["me", "spammer"]), ["Dan", "Cat", "Ann", "bob"])
+        // Everybody chosen to be answered, however their name is written.
+        XCTAssertEqual(offered(["ann", "BOB"], hidden: ["me", "spammer"]), ["Dan", "Cat"])
+        XCTAssertEqual(offered(["dan", "cat", "ann", "bob"], hidden: ["me", "spammer"]), [])
+    }
+
     func testMentionInsert() {
         let pick: (String, NSRange) -> TextEdit? = { text, selection in
             Mention.query(in: text, selection).map { Mention.insert(Mention.Person(name: "Ann", avatar: nil), replacing: $0.range, in: text) }

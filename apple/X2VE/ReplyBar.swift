@@ -198,10 +198,8 @@ final class ReplyState: EditorOwner {
         Haptics.selection()
     }
 
-    /// Whoever is being answered is named already.
     private var mentionable: [Mention.Person] {
-        let answered = Set(people.map { $0.author.lowercased() })
-        return (findMentions?() ?? []).filter { !answered.contains($0.id) && isHidden?($0.name) != true }
+        Mention.offered(findMentions?() ?? [], answering: people.map(\.author)) { isHidden?($0) == true }
     }
 
     /// The user is done for now: an empty bar closes, and a draft stays in view.
