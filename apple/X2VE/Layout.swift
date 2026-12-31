@@ -224,10 +224,24 @@ struct RouteView: View {
 struct SplitRoot: View {
     @Environment(AppModel.self) private var app
     @State private var columns = NavigationSplitViewVisibility.all
-    @State private var width: CGFloat = 0
+    @State private var size = CGSize.zero
     @AppStorage(SidebarSize.key) private var sidebarWidth = SidebarSize.standard
 
     var body: some View {
+        ZStack {
+            // Measured inside, so that the keyboard does not make an upright screen look wide.
+            Color.canvas.onGeometryChange(for: CGSize.self) { $0.size } action: { new in
+                // Only when that changes, so that hiding the sidebar by hand lasts.
+                if size == .zero || hasRoom(new) != hasRoom(size) { columns = hasRoom(new) ? .all : .doubleColumn }
+                size = new
+            }
+            .ignoresSafeArea()
+            // Not before the columns are known: the system does not take another choice while it opens the first.
+            if size != .zero { split }
+        }
+    }
+
+    private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(isSmall: isCompact).background(Color.grouped)
                 .overlay(alignment: .trailing) { SidebarHandle() }
@@ -273,18 +287,17 @@ struct SplitRoot: View {
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { scene.title = title }
         }
         #endif
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
-            // Only when crossing the line, so that hiding the sidebar by hand lasts.
-            if width == 0 || (new < 1000) != (width < 1000) { columns = new < 1000 ? .doubleColumn : .all }
-            width = new
-        }
         // Without room for all three, the sidebar lies over the list, so put it away after a choice.
-        .onChange(of: app.selections) { if width < 1000 || SidebarResize.shared.isOverPages { withAnimation { columns = .doubleColumn } } }
+        .onChange(of: app.selections) { if size.width < 1000 || SidebarResize.shared.isOverPages { withAnimation { columns = .doubleColumn } } }
         .task {
             try? await Task.sleep(for: .seconds(2))
             SignInModel.prepare()
         }
     }
+
+    /// Whether the sidebar gets room of its own. An upright iPad lays it over the list, however large it is.
+    /// The split view tells how it shows the sidebar only while that is open, which is too late to decide on opening it.
+    private func hasRoom(_ size: CGSize) -> Bool { size.width >= 1000 && (Platform.isMac || size.width > size.height) }
 
     /// Each page gets the routes itself: beside a list, those around the stack do not reach the pages pushed onto it.
     private func page(_ route: Route) -> some View {
