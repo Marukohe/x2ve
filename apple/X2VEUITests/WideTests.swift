@@ -281,4 +281,88 @@ final class WideTests: XCTestCase {
         shot("wide-7-portrait")
         XCTAssertTrue(more.isHittable)
     }
+
+    private enum SidebarPlace: String { case away, beside, over }
+
+    /// Where the sidebar comes to rest, next to a list from the mock site.
+    private func expectSidebar(_ expected: SidebarPlace, _ step: String, line: UInt = #line) {
+        let row = app.buttons["技术"].firstMatch, topic = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mock topic'")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 20), step, line: line)
+        shot("turn-\(step)")  // Waits for the screen to settle
+        let isShown = row.exists && row.isHittable
+        let place: SidebarPlace = !isShown ? .away : topic.frame.minX >= app.buttons["调整侧栏大小"].frame.maxX - 12 ? .beside : .over
+        XCTAssertEqual(place.rawValue, expected.rawValue, step, line: line)
+    }
+
+    private var sidebarToggle: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label ENDSWITH '边栏'")).firstMatch
+    }
+
+    /// The sidebar leaves when it would cover the list and returns once it has room of its own.
+    func testSidebarAfterTurning() {
+        app.launchEnvironment["X2VE_HOST"] = "http://127.0.0.1:8378"
+        XCUIDevice.shared.orientation = .portrait
+        launch()
+        expectSidebar(.away, "1-upright")
+        // Also when it has not been open before.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        expectSidebar(.beside, "2-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        expectSidebar(.away, "3-upright")
+        sidebarToggle.tap()
+        expectSidebar(.over, "4-opened")
+        app.buttons["技术"].firstMatch.tap()
+        expectSidebar(.away, "5-chosen")
+        XCUIDevice.shared.orientation = .landscapeRight
+        expectSidebar(.beside, "6-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        expectSidebar(.away, "7-upright")
+        app.terminate()
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launch()
+        expectSidebar(.beside, "8-started-in-landscape")
+        // Hidden by hand, it stays away until the screen is turned.
+        sidebarToggle.tap()
+        expectSidebar(.away, "9-hidden")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mock topic'")).firstMatch.tap()
+        let more = app.buttons["更多"].firstMatch, copy = app.buttons["复制链接"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20))
+        more.tap()
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.95)).tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+        expectSidebar(.away, "10-still-hidden")
+        sidebarToggle.tap()
+        expectSidebar(.beside, "11-shown")
+    }
+
+    /// The keyboard leaves an upright screen wider than high, which must not bring the sidebar.
+    func testSidebarWhileWriting() async throws {
+        let host = "http://127.0.0.1:8378"
+        _ = try await URLSession.shared.data(from: URL(string: host + "/reset")!)
+        app.launchEnvironment["X2VE_HOST"] = host
+        XCUIDevice.shared.orientation = .portrait
+        launch("t/7")
+        let reply = app.buttons["写回复"].firstMatch, send = app.buttons["submit-signin"], keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 20))
+        reply.tap()  // Signed out, so this asks to sign in first
+        for (field, text) in [(app.textFields["用户名"], "me"), (app.secureTextFields["密码"], "right"), (app.textFields["图中的验证码"], "abcd")] {
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(text)
+        }
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        await fulfillment(of: [ready], timeout: 20)
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 15))
+        if !keyboard.waitForExistence(timeout: 3) { reply.tap() }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        expectSidebar(.away, "writing-1-upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        expectSidebar(.beside, "writing-2-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        expectSidebar(.away, "writing-3-upright")
+        XCTAssertTrue(keyboard.exists)
+    }
 }
