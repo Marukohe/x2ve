@@ -33,6 +33,11 @@ Interface text lives in `app/src/main/assets/strings.json`, keyed by the English
 
 ## Replying to several people
 
+Type `@` in a reply to pick someone from the topic. Type part of a name to filter the suggestions.
+Pick as many names as you like by typing `@` again. This edits the text and keeps the original reply target.
+On a hardware keyboard, use ↑ and ↓ to move, Enter or Tab to pick, and Esc to dismiss the suggestions.
+Ctrl+Enter or ⌘+Enter sends the reply.
+
 Choose **Reply** on a comment, then **Add people** to select other authors from the loaded replies.
 The list puts people who answered or mentioned you first. Choosing the original author again restores
 the exact comment you answered. Blocking a recipient removes them if anyone else remains.

@@ -4,16 +4,21 @@ package com.marukohe.x2ve
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -39,11 +44,14 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
@@ -61,6 +69,7 @@ import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 
 /** Account features against apple/scripts/mock-v2ex.py; scripts/test.sh starts it. Nothing here reaches the real site. */
 class AccountTest {
@@ -217,6 +226,145 @@ class AccountTest {
 
     private fun postedReplies() = get("/log").lineSequence().filter { it.isNotBlank() }.map { JSONObject(it) }
         .filter { it.getString("path").startsWith("/t/") }.map { it.getString("content") to it.getString("parent") }.toList()
+
+    private fun signInToMention() {
+        launch(Route.Topic(201))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null && !isKeyboardVisible && hasWindowFocus }
+    }
+
+    private fun mention(name: String) = rule.onNode(hasContentDescription("提及 $name"))
+
+    @Test fun mentionSeveralPeopleInTopicReply() {
+        signInToMention()
+        tap("写回复"); waitForKeyboard()
+        val editor = field("写回复")
+        // Insert twice before existing text. The first space must leave the cursor before "thanks".
+        editor.performTextInput("thanks")
+        editor.performTextInputSelection(TextRange(0))
+        editor.performTextInput("@")
+        see("可提及 6 人")
+        assertEquals("@thanks", text(editor))
+        shot("mention-all")
+        val first = mention("dan").assertIsDisplayed().getBoundsInRoot()
+        val next = mention("cat").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(first.bottom <= editor.getBoundsInRoot().top)
+        if (app.isWide) assertTrue(first.bottom <= next.top) else assertTrue(first.right <= next.left)
+        editor.performTextInput("AN")
+        see("可提及 2 人")
+        mention("dan").assertIsDisplayed()
+        shot("mention-filter")
+        mention("ann").performTouchInput { click() }
+        editor.assertIsFocused()
+        assertTrue(isKeyboardVisible)
+        assertEquals("@ann thanks", text(editor))
+        editor.performTextInput("@b")
+        mention("bob").performClick()
+        assertEquals("@ann @bob thanks", text(editor))
+        shot("mention-inserted")
+        tap("预览")
+        rule.waitUntilAtLeastOneExists(hasText("@ann @bob thanks") and !hasSetTextAction(), 10_000)
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("@ann @bob thanks" to ""), postedReplies())
+    }
+
+    @Test fun mentionInFloorReply() {
+        answer(201, 4)
+        val editor = field("写回复")
+        editor.performTextInput("too fast @b")
+        mention("bob").assertDoesNotExist()  // Already named by the floor target.
+        editor.performTextReplacement("too fast @fa")
+        mention("fay").performClick()
+        tap("发送"); see("You are replying too fast")
+        assertEquals("too fast @fay ", text(editor))
+        see("#4 bob：")
+        editor.performTextReplacement("see @fay")
+        mention("fay").assertIsDisplayed()
+        tap("预览"); see("继续编辑")
+        mention("fay").assertDoesNotExist()
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("@bob too fast @fay" to "305", "@bob see @fay" to "305"), postedReplies())
+    }
+
+    @Test fun mentionsExcludeBlockedAuthorsAndSelf() {
+        signInToMention()
+        tap("写回复"); waitForKeyboard()
+        val editor = field("写回复")
+        editor.performTextInput("me@")
+        mention("dan").assertDoesNotExist()
+        editor.performTextInput("b.c @")
+        see("可提及 6 人")
+        editor.performTextInput("ann")
+        mention("ann").assertExists()
+        instrumentation.runOnMainSync { account.block("ann"); account.block("spammer") }
+        gone("提及 ann")
+        editor.performTextReplacement("@")
+        see("可提及 4 人")
+        editor.performTextInput("sp")
+        mention("spammer").assertDoesNotExist()
+        editor.performTextReplacement("@me")
+        mention("me").assertDoesNotExist()
+        editor.performTextReplacement("me@b.c @nobody")
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("me@b.c @nobody" to ""), postedReplies())
+    }
+
+    @Test fun mentionKeysAndUndo() {
+        signInToMention()
+        tap("写回复")
+        val editor = field("写回复")
+        rule.waitUntilAtLeastOneExists(hasSetTextAction() and isFocused(), 10_000)
+        editor.performTextInput("@")
+        editor.performKeyInput { pressKey(Key.DirectionDown) }
+        mention("cat").assertIsSelected()
+        editor.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionUp); pressKey(Key.Enter) }
+        assertEquals("@cat ", text(editor))
+        editor.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        assertEquals("@", text(editor))
+        editor.performKeyInput { pressKey(Key.Escape) }
+        editor.assertIsFocused().performTextInput("c")
+        mention("cat").assertDoesNotExist()
+        editor.performTextInput(" @fa")
+        mention("fay").assertIsDisplayed()
+        editor.performKeyInput { pressKey(Key.Tab) }
+        assertEquals("@c @fay ", text(editor))
+        editor.performKeyInput { pressKey(Key.Enter) }
+        assertEquals("@c @fay \n", text(editor))
+        editor.performTextInput("@b")
+        mention("bob").assertIsDisplayed()
+        editor.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        see("回复已发送")
+        assertEquals(listOf("@c @fay \r\n@b" to ""), postedReplies())
+    }
+
+    /** Feed composing text through the editor's real InputConnection without changing the phone's IME. */
+    @Test fun mentionWhileComposing() {
+        signInToMention()
+        val input = AtomicReference<InputConnection>()
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                InterceptPlatformTextInput({ request, _ ->
+                    input.set(request.createInputConnection(EditorInfo()))
+                    awaitCancellation()
+                }) { X2VETheme { TopicScreen(201, isRoot = true) } }
+            }
+        }
+        see("第 1 楼的操作")
+        tap("写回复")
+        rule.waitUntil(10_000) { input.get() != null }
+        val editor = field("写回复")
+        instrumentation.runOnMainSync {
+            input.get().commitText("你好 @", 1)
+            input.get().setComposingText("a'n", 1)
+        }
+        see("提及 ann")
+        mention("ann").performTouchInput { click() }
+        assertEquals("你好 @ann ", text(editor))
+        // The pick itself must end composition, or this commit will replace part of the mention.
+        instrumentation.runOnMainSync { input.get().commitText("谢谢", 1) }
+        assertEquals("你好 @ann 谢谢", text(editor))
+    }
 
     @Test fun multipleRecipients() {
         answer(7, 2)

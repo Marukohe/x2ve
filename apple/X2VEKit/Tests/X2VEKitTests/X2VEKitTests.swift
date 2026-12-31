@@ -335,6 +335,76 @@ final class X2VEKitTests: XCTestCase {
         XCTAssertEqual(Conversation().people(besides: "me"), [])
     }
 
+    func testMentionQuery() {
+        /// The part of a name before the cursor, written as |.
+        func name(_ marked: String) -> String? {
+            let parts = marked.components(separatedBy: "|")
+            return Mention.query(in: parts.joined(), NSRange(location: (parts[0] as NSString).length, length: 0))?.name
+        }
+        for start in ["", "hi ", "hi\n", "好", "😀", "，", "(", "- ", "@ann ", "@", "é"] { XCTAssertEqual(name(start + "@|"), "", start) }
+        for start in ["me", "1", "_", "a.b"] { XCTAssertNil(name(start + "@|"), start); XCTAssertNil(name(start + "@site|"), start) }
+        XCTAssertEqual(name("好 @a_B-1.c|"), "a_B-1.c")
+        XCTAssertEqual(name("@an|n"), "an")
+        XCTAssertEqual(name("@|ann"), "")
+        for text in ["|", "ann|", "|@ann", "@ann |", "@ann\n|", "@ann，|", "@安|", "@a b|"] { XCTAssertNil(name(text), text) }
+        XCTAssertNil(Mention.query(in: "@ann", NSRange(location: 1, length: 2)))
+        XCTAssertEqual(Mention.query(in: "😀@an", NSRange(location: 5, length: 0))?.range, NSRange(location: 2, length: 3))
+
+        // Pinyin splits its letters into syllables until they are accepted.
+        for text in ["@ma ru", "@ma'ru", "@ma\u{2006}ru"] {
+            let marked = NSRange(location: 1, length: 5)
+            for cursor in [3, 6] {
+                let query = Mention.query(in: text, NSRange(location: cursor, length: 0), marked: marked)
+                XCTAssertEqual(query?.name, "maru")
+                XCTAssertEqual(query?.range, NSRange(location: 0, length: 6))
+            }
+            XCTAssertNil(Mention.query(in: text, NSRange(location: 6, length: 0)))
+        }
+        XCTAssertNil(Mention.query(in: "@x ma", NSRange(location: 5, length: 0), marked: NSRange(location: 3, length: 2)))
+        XCTAssertNil(Mention.query(in: "@马ru", NSRange(location: 4, length: 0), marked: NSRange(location: 1, length: 3)))
+    }
+
+    func testMentionPeople() {
+        func reply(_ floor: Int, _ author: String) -> Reply {
+            Reply(id: floor + 100, floor: floor, author: author, avatar: nil, isOP: false, date: nil, thanks: 0, content: [])
+        }
+        let op = Mention.Person(name: "Op", avatar: nil), replies = [reply(1, "ann"), reply(2, "Dan"), reply(3, "joanna"), reply(4, "Ann"), reply(5, "bob")]
+        let people = Mention.people(author: op, replies: replies)
+        XCTAssertEqual(people.map(\.name), ["bob", "Ann", "joanna", "Dan", "Op"])
+        // An author who replied has the place of that reply.
+        XCTAssertEqual(Mention.people(author: op, replies: replies + [reply(6, "op")]).map(\.name), ["op", "bob", "Ann", "joanna", "Dan"])
+        XCTAssertEqual(Mention.people(author: nil, replies: []), [])
+        XCTAssertEqual(Mention.matches("", in: people), people)
+        XCTAssertEqual(Mention.matches("AN", in: people).map(\.name), ["Ann", "joanna", "Dan"])
+        XCTAssertEqual(Mention.matches("d", in: people).map(\.name), ["Dan"])
+        XCTAssertEqual(Mention.matches("ann.", in: people), [])
+    }
+
+    func testMentionOffered() {
+        let people = ["Dan", "Cat", "spammer", "Ann", "me", "bob"].map { Mention.Person(name: $0, avatar: nil) }
+        func offered(_ answering: [String] = [], hidden: [String] = []) -> [String] {
+            Mention.offered(people, answering: answering) { hidden.contains($0.lowercased()) }.map(\.name)
+        }
+        XCTAssertEqual(offered(), ["Dan", "Cat", "spammer", "Ann", "me", "bob"])
+        XCTAssertEqual(offered(hidden: ["me", "spammer"]), ["Dan", "Cat", "Ann", "bob"])
+        // Everybody chosen to be answered, however their name is written.
+        XCTAssertEqual(offered(["ann", "BOB"], hidden: ["me", "spammer"]), ["Dan", "Cat"])
+        XCTAssertEqual(offered(["dan", "cat", "ann", "bob"], hidden: ["me", "spammer"]), [])
+    }
+
+    func testMentionInsert() {
+        let pick: (String, NSRange) -> TextEdit? = { text, selection in
+            Mention.query(in: text, selection).map { Mention.insert(Mention.Person(name: "Ann", avatar: nil), replacing: $0.range, in: text) }
+        }
+        XCTAssertEqual(edited("@|", pick), "@Ann |")
+        XCTAssertEqual(edited("好😀@an|", pick), "好😀@Ann |")
+        XCTAssertEqual(edited("@bob @a|", pick), "@bob @Ann |")
+        // Nothing after the cursor is lost, and a space there is not doubled.
+        XCTAssertEqual(edited("@|thanks", pick), "@Ann |thanks")
+        XCTAssertEqual(edited("a @a| b", pick), "a @Ann |b")
+        XCTAssertEqual(edited("@a|\nb", pick), "@Ann |\nb")
+    }
+
     func testReleaseNotes() throws {
         let page = "<ul><li>Menu</li></ul><div class=\"markdown-body my-3\"><ul>\n<li>First <code>change</code></li>\n<li>Second</li></ul><table><tr><td>x</td></tr></table></div>"
         XCTAssertEqual(try PageParser.releaseNotes(page), ["First change", "Second"])

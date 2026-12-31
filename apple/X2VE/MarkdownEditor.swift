@@ -52,6 +52,8 @@ struct MarkdownEditorView: UIViewRepresentable {
 
 final class MarkdownEditor: UITextView, UITextViewDelegate {
     weak var owner: (any EditorOwner)?
+    /// Offers people while an @ is being written. nil where there is nobody to name.
+    var mentions: MentionModel?
     private let label: () -> String
     private var measuredWidth: CGFloat = 0
     /// Whether the keyboard is really on screen. Focus alone does not say so.
@@ -117,6 +119,58 @@ final class MarkdownEditor: UITextView, UITextViewDelegate {
         becomeFirstResponder()
     }
 
+    // MARK: Naming people
+
+    private func updateMentions() {
+        guard let mentions else { return }
+        guard isFirstResponder, owner?.isSending != true else { return mentions.close() }
+        mentions.update(Mention.query(in: text, selectedRange, marked: marked))
+    }
+
+    private var marked: NSRange? {
+        guard let range = markedTextRange, !range.isEmpty else { return nil }
+        return NSRange(location: offset(from: beginningOfDocument, to: range.start), length: offset(from: range.start, to: range.end))
+    }
+
+    func insert(_ person: Mention.Person) {
+        guard owner?.isSending != true, let query = mentions?.query else { return }
+        var range = query.range
+        if markedTextRange != nil {
+            // Ends what the input method is doing, or it would put its letters back. It may change them, but nothing after them.
+            let after = (text as NSString).length - NSMaxRange(range)
+            unmarkText()
+            range.length = max((text as NSString).length - after - range.location, 0)
+        }
+        apply(Mention.insert(person, replacing: range, in: text))
+    }
+
+    /// Only while people are offered, and never while an input method needs the same keys.
+    override var keyCommands: [UIKeyCommand]? {
+        guard let mentions, mentions.isShown, markedTextRange == nil else { return super.keyCommands }
+        return Self.mentionKeys + (super.keyCommands ?? [])
+    }
+
+    private static let mentionKeys = [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, "\r", "\t", UIKeyCommand.inputEscape].map {
+        let command = UIKeyCommand(input: $0, modifierFlags: [], action: #selector(mentionKey))
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }
+
+    @objc private func mentionKey(_ command: UIKeyCommand) {
+        switch command.input {
+        case UIKeyCommand.inputUpArrow: mentions?.move(-1)
+        case UIKeyCommand.inputDownArrow: mentions?.move(1)
+        case UIKeyCommand.inputEscape: mentions?.dismiss()
+        default: if let person = mentions?.current { insert(person) }
+        }
+    }
+
+    /// Only a real keyboard gets here.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        mentions?.hasKeys = true
+        super.pressesBegan(presses, with: event)
+    }
+
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText string: String) -> Bool {
         // Locked while sending. Turning off isEditable would also hide the keyboard.
         if owner?.isSending == true { return false }
@@ -125,7 +179,8 @@ final class MarkdownEditor: UITextView, UITextViewDelegate {
         return false
     }
 
-    func textViewDidChange(_ textView: UITextView) { measure(); owner?.textChanged() }
-    func textViewDidBeginEditing(_ textView: UITextView) { owner?.focusChanged(true) }
-    func textViewDidEndEditing(_ textView: UITextView) { owner?.focusChanged(false) }
+    func textViewDidChange(_ textView: UITextView) { measure(); owner?.textChanged(); updateMentions() }
+    func textViewDidChangeSelection(_ textView: UITextView) { updateMentions() }
+    func textViewDidBeginEditing(_ textView: UITextView) { owner?.focusChanged(true); updateMentions() }
+    func textViewDidEndEditing(_ textView: UITextView) { owner?.focusChanged(false); mentions?.close() }
 }
