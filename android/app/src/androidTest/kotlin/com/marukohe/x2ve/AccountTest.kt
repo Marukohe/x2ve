@@ -4,19 +4,26 @@ package com.marukohe.x2ve
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -26,20 +33,27 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -55,6 +69,7 @@ import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 
 /** Account features against apple/scripts/mock-v2ex.py; scripts/test.sh starts it. Nothing here reaches the real site. */
 class AccountTest {
@@ -71,6 +86,7 @@ class AccountTest {
             val preferences = context.getSharedPreferences("test", Context.MODE_PRIVATE)
             preferences.edit().clear().commit()
             context.cacheDir.resolve("test-pages").deleteRecursively()
+            InstrumentationRegistry.getArguments().getString("appearance")?.let { settings.appearance = Appearance.valueOf(it) }
             settings.language = Language.Simplified
             settings.replyStyle = ReplyStyle.Tree
             context.start(preferences, HOST)
@@ -81,7 +97,10 @@ class AccountTest {
 
     /** Keeps a picture of where a test stopped. */
     @get:Rule(order = 1) val watcher = object : TestWatcher() {
-        override fun failed(e: Throwable, description: Description) = shot("failed-${description.methodName}")
+        override fun failed(e: Throwable, description: Description) {
+            // A launch failure may leave no window to capture. Preserve the original failure.
+            runCatching { shot("failed-${description.methodName}") }.onFailure { e.addSuppressed(it) }
+        }
         override fun finished(description: Description) { scenario?.close() }
     }
 
@@ -92,7 +111,11 @@ class AccountTest {
 
     private fun shot(name: String) {
         val folder = instrumentation.targetContext.getExternalFilesDir("shots")!!.apply { mkdirs() }
-        folder.resolve("$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Capture only our Compose window, excluding the keyboard, notifications and other apps.
+        val dialogs = rule.onAllNodes(isDialog())
+        val window = if (dialogs.fetchSemanticsNodes().isNotEmpty()) dialogs.onFirst() else rule.onAllNodes(isRoot()).onFirst()
+        val image = window.captureToImage().asAndroidBitmap()
+        folder.resolve("$name.png").outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     private fun field(label: String) = rule.onNode(hasSetTextAction() and hasContentDescription(label))
@@ -105,6 +128,8 @@ class AccountTest {
         field("用户名").performTextReplacement(name)
         field("密码").performTextReplacement(password)
         field("图中的验证码").performTextReplacement("abcd")
+        // Test credentials belong to the mock server. A prompt to save them can steal focus from the reply field.
+        scenario!!.onActivity { it.getSystemService(android.view.autofill.AutofillManager::class.java)?.cancel() }
         shot("sign-in")
         rule.onAllNodesWithText("登录").onLast().performClick()
     }
@@ -191,6 +216,8 @@ class AccountTest {
         see("Body of the topic")
         tap("写回复"); signIn(); gone("用户名")
         rule.waitUntil(10_000) { account.current != null }
+        // Wait for the sign-in window to release the IME before opening the floor menu.
+        rule.waitUntil(10_000) { !isKeyboardVisible && hasWindowFocus }
         tap("第 $floor 楼的操作"); tap("回复")
         waitForKeyboard()
     }
@@ -199,6 +226,145 @@ class AccountTest {
 
     private fun postedReplies() = get("/log").lineSequence().filter { it.isNotBlank() }.map { JSONObject(it) }
         .filter { it.getString("path").startsWith("/t/") }.map { it.getString("content") to it.getString("parent") }.toList()
+
+    private fun signInToMention() {
+        launch(Route.Topic(201))
+        see("Body of the topic")
+        tap("写回复"); signIn(); gone("用户名")
+        rule.waitUntil(10_000) { account.current != null && !isKeyboardVisible && hasWindowFocus }
+    }
+
+    private fun mention(name: String) = rule.onNode(hasContentDescription("提及 $name"))
+
+    @Test fun mentionSeveralPeopleInTopicReply() {
+        signInToMention()
+        tap("写回复"); waitForKeyboard()
+        val editor = field("写回复")
+        // Insert twice before existing text. The first space must leave the cursor before "thanks".
+        editor.performTextInput("thanks")
+        editor.performTextInputSelection(TextRange(0))
+        editor.performTextInput("@")
+        see("可提及 6 人")
+        assertEquals("@thanks", text(editor))
+        shot("mention-all")
+        val first = mention("dan").assertIsDisplayed().getBoundsInRoot()
+        val next = mention("cat").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(first.bottom <= editor.getBoundsInRoot().top)
+        if (app.isWide) assertTrue(first.bottom <= next.top) else assertTrue(first.right <= next.left)
+        editor.performTextInput("AN")
+        see("可提及 2 人")
+        mention("dan").assertIsDisplayed()
+        shot("mention-filter")
+        mention("ann").performTouchInput { click() }
+        editor.assertIsFocused()
+        assertTrue(isKeyboardVisible)
+        assertEquals("@ann thanks", text(editor))
+        editor.performTextInput("@b")
+        mention("bob").performClick()
+        assertEquals("@ann @bob thanks", text(editor))
+        shot("mention-inserted")
+        tap("预览")
+        rule.waitUntilAtLeastOneExists(hasText("@ann @bob thanks") and !hasSetTextAction(), 10_000)
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("@ann @bob thanks" to ""), postedReplies())
+    }
+
+    @Test fun mentionInFloorReply() {
+        answer(201, 4)
+        val editor = field("写回复")
+        editor.performTextInput("too fast @b")
+        mention("bob").assertDoesNotExist()  // Already named by the floor target.
+        editor.performTextReplacement("too fast @fa")
+        mention("fay").performClick()
+        tap("发送"); see("You are replying too fast")
+        assertEquals("too fast @fay ", text(editor))
+        see("#4 bob：")
+        editor.performTextReplacement("see @fay")
+        mention("fay").assertIsDisplayed()
+        tap("预览"); see("继续编辑")
+        mention("fay").assertDoesNotExist()
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("@bob too fast @fay" to "305", "@bob see @fay" to "305"), postedReplies())
+    }
+
+    @Test fun mentionsExcludeBlockedAuthorsAndSelf() {
+        signInToMention()
+        tap("写回复"); waitForKeyboard()
+        val editor = field("写回复")
+        editor.performTextInput("me@")
+        mention("dan").assertDoesNotExist()
+        editor.performTextInput("b.c @")
+        see("可提及 6 人")
+        editor.performTextInput("ann")
+        mention("ann").assertExists()
+        instrumentation.runOnMainSync { account.block("ann"); account.block("spammer") }
+        gone("提及 ann")
+        editor.performTextReplacement("@")
+        see("可提及 4 人")
+        editor.performTextInput("sp")
+        mention("spammer").assertDoesNotExist()
+        editor.performTextReplacement("@me")
+        mention("me").assertDoesNotExist()
+        editor.performTextReplacement("me@b.c @nobody")
+        tap("发送"); see("回复已发送")
+        assertEquals(listOf("me@b.c @nobody" to ""), postedReplies())
+    }
+
+    @Test fun mentionKeysAndUndo() {
+        signInToMention()
+        tap("写回复")
+        val editor = field("写回复")
+        rule.waitUntilAtLeastOneExists(hasSetTextAction() and isFocused(), 10_000)
+        editor.performTextInput("@")
+        editor.performKeyInput { pressKey(Key.DirectionDown) }
+        mention("cat").assertIsSelected()
+        editor.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionUp); pressKey(Key.Enter) }
+        assertEquals("@cat ", text(editor))
+        editor.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        assertEquals("@", text(editor))
+        editor.performKeyInput { pressKey(Key.Escape) }
+        editor.assertIsFocused().performTextInput("c")
+        mention("cat").assertDoesNotExist()
+        editor.performTextInput(" @fa")
+        mention("fay").assertIsDisplayed()
+        editor.performKeyInput { pressKey(Key.Tab) }
+        assertEquals("@c @fay ", text(editor))
+        editor.performKeyInput { pressKey(Key.Enter) }
+        assertEquals("@c @fay \n", text(editor))
+        editor.performTextInput("@b")
+        mention("bob").assertIsDisplayed()
+        editor.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        see("回复已发送")
+        assertEquals(listOf("@c @fay \r\n@b" to ""), postedReplies())
+    }
+
+    /** Feed composing text through the editor's real InputConnection without changing the phone's IME. */
+    @Test fun mentionWhileComposing() {
+        signInToMention()
+        val input = AtomicReference<InputConnection>()
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                InterceptPlatformTextInput({ request, _ ->
+                    input.set(request.createInputConnection(EditorInfo()))
+                    awaitCancellation()
+                }) { X2VETheme { TopicScreen(201, isRoot = true) } }
+            }
+        }
+        see("第 1 楼的操作")
+        tap("写回复")
+        rule.waitUntil(10_000) { input.get() != null }
+        val editor = field("写回复")
+        instrumentation.runOnMainSync {
+            input.get().commitText("你好 @", 1)
+            input.get().setComposingText("a'n", 1)
+        }
+        see("提及 ann")
+        mention("ann").performTouchInput { click() }
+        assertEquals("你好 @ann ", text(editor))
+        // The pick itself must end composition, or this commit will replace part of the mention.
+        instrumentation.runOnMainSync { input.get().commitText("谢谢", 1) }
+        assertEquals("你好 @ann 谢谢", text(editor))
+    }
 
     @Test fun multipleRecipients() {
         answer(7, 2)
@@ -295,12 +461,16 @@ class AccountTest {
         tap("预览"); see("@bob @ann @spammer")
         tap("收起键盘")
         rule.waitUntil(10_000) { !isKeyboardVisible }
+        gone("收起键盘")
+        field("写回复").assertIsNotFocused()
+        shot("reply-before-block")
         // A real touch must reach the floor menu while the reply bar is still open.
         rule.onNode(hasContentDescription("第 1 楼的操作")).performTouchInput { click() }
         tap("屏蔽 ann"); see("已屏蔽 ann")
         see("回复 2 人：bob、spammer")
         gone("继续编辑")
         assertEquals("both", text(field("写回复")))
+        shot("reply-after-block")
         tap("发送"); see("回复已发送")
         assertEquals(listOf("@bob @spammer both" to ""), postedReplies())
     }
@@ -310,7 +480,10 @@ class AccountTest {
         field("写回复").performTextInput("one")
         tap("收起键盘")
         rule.waitUntil(10_000) { !isKeyboardVisible }
-        tap("第 2 楼的操作"); tap("屏蔽 bob"); see("已屏蔽 bob")
+        gone("收起键盘")
+        field("写回复").assertIsNotFocused()
+        rule.onNode(hasContentDescription("第 2 楼的操作")).performTouchInput { click() }
+        tap("屏蔽 bob"); see("已屏蔽 bob")
         see("#2 bob：")
         tap("加人"); see("完成")
         recipient("bob").assertDoesNotExist()
@@ -372,6 +545,9 @@ class AccountTest {
         // A tap on the topic only hides the keyboard, and what was written stays.
         rule.onAllNodesWithText("ann").onFirst().performClick()
         rule.waitUntil(10_000) { !isKeyboardVisible }
+        // Compose applies the IME transition after the platform reports it. Keep the draft until both agree.
+        gone("收起键盘")
+        editor.assertIsNotFocused()
         assertEquals("**bold**\n\n- one\n- two", text(editor))
         assertEquals(1, app.path.size)
         editor.performTextReplacement("")
@@ -482,6 +658,24 @@ class AccountTest {
         val sent = get("/log").trim().lines().filter { "/write" in it }
         assertEquals(2, sent.size)
         assertTrue(sent[1], "\"ok\": true, \"title\": \"Hello\", \"content\": \"**bold** & 50% + b\", \"node\": \"python\", \"syntax\": \"markdown\"" in sent[1])
+    }
+
+    @Test fun codeInTheTopicAndNestedReplies() {
+        launch(Route.Topic(300))
+        instrumentation.runOnMainSync { settings.replyStyle = ReplyStyle.Nested }
+        see("fun labels")
+        val list = rule.onNode(hasScrollToKeyAction() and hasAnyDescendant(hasText("fun labels", substring = true)))
+        shot("code-topic")
+        rule.onAllNodes(hasText("fun labels", substring = true)).onFirst().performTouchInput {
+            longClick(androidx.compose.ui.geometry.Offset(width * 0.15f, 10.dp.toPx()))
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1 }
+        shot("code-selection")
+        list.performTouchInput { click() }
+        list.performScrollToKey(403)
+        see("No spaces:")
+        rule.onNode(hasContentDescription("第 3 楼的操作")).assertIsDisplayed()
+        shot("code-replies")
     }
 
     private fun searchRequests() = get("/log").lineSequence().filter { it.isNotBlank() }.map { org.json.JSONObject(it) }
@@ -653,6 +847,12 @@ class AccountTest {
         assertTrue(log, "/unfavorite/node/2" in log)
     }
 
+    private val hasWindowFocus: Boolean get() {
+        var focused = false
+        scenario!!.onActivity { focused = it.hasWindowFocus() }
+        return focused
+    }
+
     private val isKeyboardVisible: Boolean get() {
         var isVisible = false
         scenario!!.onActivity { isVisible = ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
@@ -727,5 +927,7 @@ class AccountTest {
         shot("layout-settings")
     }
 
-    private companion object { const val HOST = "http://127.0.0.1:8378" }
+    private companion object {
+        val HOST = "http://127.0.0.1:" + (InstrumentationRegistry.getArguments().getString("port")?.toInt() ?: 8378)
+    }
 }

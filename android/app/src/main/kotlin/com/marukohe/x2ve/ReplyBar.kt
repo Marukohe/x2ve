@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -68,7 +70,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marukohe.x2ve.core.Block
-import com.marukohe.x2ve.core.Conversation
 import com.marukohe.x2ve.core.MarkdownEditing
 import com.marukohe.x2ve.core.Reply
 import com.marukohe.x2ve.core.TextEdit
@@ -254,7 +255,8 @@ fun MarkdownTools(modifier: Modifier, isEnabled: Boolean, apply: ((String, Int, 
 
 /** While reading it is only a round button at the right. Writing, it sits on the keyboard and grows with the text. */
 @Composable
-fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolean, modifier: Modifier = Modifier, opened: () -> Unit) {
+fun ColumnScope.ReplyBar(store: TopicStore, linksReplies: Boolean, modifier: Modifier = Modifier, opened: () -> Unit) {
+    val state = store.reply
     if (!state.isActive) {
         Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterEnd) {
             // The accent color says that an unsent reply is waiting.
@@ -293,11 +295,18 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
     }
 
     if (state.choosing) {
+        val conversation = store.conversation
         val me = account.current?.username.orEmpty()
         val candidates = remember(conversation, me, account.blocked) {
             conversation.recipients(me).filterNot { account.isBlocked(it.author) }
         }
         RecipientSheet(candidates, state.recipients, state::toggleRecipient, state::finishChoosing)
+    }
+
+    val mentions = rememberMentions(store)
+    if (mentions != null) {
+        // Give the editor its full height first. Only the suggestions scroll in the remaining space.
+        MentionList(mentions, Modifier.weight(1f, fill = false).align(Alignment.Start).padding(horizontal = 12.dp))
     }
 
     val shape = RoundedCornerShape(22.dp)
@@ -334,7 +343,10 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
             (if (state.isPreviewing) Modifier.height(0.dp) else Modifier).fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = top, bottom = 8.dp)
                 .focusRequester(focus).onFocusChanged { state.isFocused = it.isFocused }.semantics { contentDescription = label }
                 .onPreviewKeyEvent { event ->
-                    (event.key == Key.Enter && event.isCtrlPressed).also { if (it && event.type == KeyEventType.KeyDown) state.send() }
+                    if (event.key == Key.Enter && (event.isCtrlPressed || event.isMetaPressed)) {
+                        if (event.type == KeyEventType.KeyDown) state.send()
+                        true
+                    } else mentions?.onKey(event) == true
                 },
             readOnly = state.isSending, inputTransformation = continueLists, textStyle = font(17, spacing = 1.4f).copy(color = Palette.ink),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), lineLimits = TextFieldLineLimits.MultiLine(1, 6),
@@ -342,7 +354,12 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
             decorator = { inner -> Box { if (state.field.text.isEmpty()) Text(label, color = Palette.soft, style = font(17, spacing = 1.4f)); inner() } })
         Row(Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             MarkdownTools(Modifier.weight(1f).alpha(if (state.isPreviewing) 0.35f else 1f), !state.isPreviewing && !state.isSending, state.field::apply)
-            if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
+            if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) {
+                state.opening = 0
+                // End editing now so a tap on a floor after IME dismissal reaches its menu.
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
             BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
                 Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
                 isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview(linksReplies) }
