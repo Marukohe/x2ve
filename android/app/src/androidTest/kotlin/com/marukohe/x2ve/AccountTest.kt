@@ -231,7 +231,7 @@ class AccountTest {
         launch(Route.Topic(201))
         see("Body of the topic")
         tap("写回复"); signIn(); gone("用户名")
-        rule.waitUntil(10_000) { account.current != null && !isKeyboardVisible }
+        rule.waitUntil(10_000) { account.current != null && !isKeyboardVisible && hasWindowFocus }
     }
 
     private fun mention(name: String) = rule.onNode(hasContentDescription("提及 $name"))
@@ -240,8 +240,13 @@ class AccountTest {
         signInToMention()
         tap("写回复"); waitForKeyboard()
         val editor = field("写回复")
+        // Insert twice before existing text. The first space must leave the cursor before "thanks".
+        editor.performTextInput("thanks")
+        editor.performTextInputSelection(TextRange(0))
         editor.performTextInput("@")
         see("可提及 6 人")
+        assertEquals("@thanks", text(editor))
+        shot("mention-all")
         val first = mention("dan").assertIsDisplayed().getBoundsInRoot()
         val next = mention("cat").assertIsDisplayed().getBoundsInRoot()
         assertTrue(first.bottom <= editor.getBoundsInRoot().top)
@@ -249,14 +254,15 @@ class AccountTest {
         editor.performTextInput("AN")
         see("可提及 2 人")
         mention("dan").assertIsDisplayed()
+        shot("mention-filter")
         mention("ann").performTouchInput { click() }
         editor.assertIsFocused()
         assertTrue(isKeyboardVisible)
-        assertEquals("@ann ", text(editor))
+        assertEquals("@ann thanks", text(editor))
         editor.performTextInput("@b")
         mention("bob").performClick()
-        editor.performTextInput("thanks")
         assertEquals("@ann @bob thanks", text(editor))
+        shot("mention-inserted")
         tap("预览")
         rule.waitUntilAtLeastOneExists(hasText("@ann @bob thanks") and !hasSetTextAction(), 10_000)
         tap("发送"); see("回复已发送")
@@ -329,7 +335,7 @@ class AccountTest {
         mention("bob").assertIsDisplayed()
         editor.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
         see("回复已发送")
-        assertEquals(listOf("@c @fay\r\n@b" to ""), postedReplies())
+        assertEquals(listOf("@c @fay \r\n@b" to ""), postedReplies())
     }
 
     /** Feed composing text through the editor's real InputConnection without changing the phone's IME. */
