@@ -342,7 +342,12 @@ fun ReplyBar(state: ReplyState, conversation: Conversation, linksReplies: Boolea
             decorator = { inner -> Box { if (state.field.text.isEmpty()) Text(label, color = Palette.soft, style = font(17, spacing = 1.4f)); inner() } })
         Row(Modifier.padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             MarkdownTools(Modifier.weight(1f).alpha(if (state.isPreviewing) 0.35f else 1f), !state.isPreviewing && !state.isSending, state.field::apply)
-            if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) { state.opening = 0; keyboard?.hide() }
+            if (isKeyboardVisible) BarButton("keyboard_hide", tr("Hide keyboard"), Modifier.width(40.dp)) {
+                state.opening = 0
+                // End editing now so a tap on a floor after IME dismissal reaches its menu.
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
             BarButton(if (state.isPreviewing) "edit" else "visibility", if (state.isPreviewing) tr("Keep writing") else tr("Preview"),
                 Modifier.width(40.dp).alpha(if (state.isEmpty) 0.35f else 1f), if (state.isPreviewing) Palette.accent else Palette.ink,
                 isEnabled = !state.isEmpty && !state.isSending) { state.togglePreview(linksReplies) }
