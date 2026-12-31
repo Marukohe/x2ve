@@ -7,10 +7,12 @@ enum Route: Hashable {
     case favorites
     case notifications
     case member(String)
+    /// Topics containing these words.
+    case search(String)
 
     var isList: Bool {
         switch self {
-        case .node, .favorites, .notifications: true
+        case .node, .favorites, .notifications, .search: true
         case .topic, .member: false
         }
     }
@@ -72,7 +74,10 @@ final class AppModel {
     var drawerOpen = false
     var showsNodes = false
     var showsSettings = false
+    /// Set through `askToSignIn`.
     var showsSignIn = false
+    /// Identifies the view that presents the sheet to sign in.
+    private(set) var signInHost = 0
     var showsAccount = false
     var composing: ComposeRequest?
     /// Names of the pinned nodes that are favorites on the site, as of the last visit.
@@ -110,9 +115,18 @@ final class AppModel {
         if Layout.shared.isWide, route.isList { list = route; selections += 1 } else { path = [route] }
     }
 
+    /// Opens the sheet to sign in.
+    func askToSignIn() {
+        OpenPopover.afterClosing { [self] in
+            // If the system dropped it earlier, SwiftUI still takes it for open and only presents it again from a new view.
+            if showsSignIn, !OpenPopover.isAnythingPresented { signInHost += 1 }
+            showsSignIn = true
+        }
+    }
+
     /// Starts a new topic, in the node on screen if there is one.
     func compose() {
-        guard AccountModel.shared.account != nil else { showsSignIn = true; return }
+        guard AccountModel.shared.account != nil else { askToSignIn(); return }
         var node: NodeRef?
         if case .node(let shown) = path.last ?? list { node = shown } else if case .node(let shown) = list { node = shown }
         else if list == nil, case .node(let shown) = feed { node = shown }
@@ -124,6 +138,7 @@ final class AppModel {
         case .node(let node): node.title
         case .favorites: tr("Favorites")
         case .notifications: tr("Notifications")
+        case .search(let query): query
         default: feed.title
         }
     }

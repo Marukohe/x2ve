@@ -21,7 +21,7 @@ struct Sidebar: View {
                 HStack {
                     Text("x2ve").font(.app(24, .semibold)).foregroundStyle(Color.ink)
                     Spacer()
-                    RoundButton(icon: "magnifyingglass", label: tr("Find a node")) { app.showsNodes = true }
+                    RoundButton(icon: "magnifyingglass", label: tr("Search")) { app.showsNodes = true }
                 }
                 .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
             }
@@ -97,12 +97,13 @@ struct Sidebar: View {
             .widePopover(isPresented: Bindable(app).showsAccount, width: 300) { AccountSheet { app.show($0) } }
             .accessibilityLabel(tr("Account")).accessibilityValue(model.unread > 0 ? tr("\(model.unread) unread") : "")
         } else {
-            RoundButton(icon: "person", label: tr("Sign in"), isPlain: isColumn) { app.showsSignIn = true }
+            RoundButton(icon: "person", label: tr("Sign in"), isPlain: isColumn) { app.askToSignIn() }
         }
     }
 
     private func row(_ feed: Feed, @ViewBuilder icon: () -> some View) -> some View {
-        let isSelected = app.feed == feed
+        // Search results, favorites and notifications take the feed's place beside the sidebar.
+        let isSelected = app.list == nil && app.feed == feed
         return Button { app.select(feed) } label: {
             HStack(spacing: size(drawer: 12, column: 10, mac: 8)) {
                 icon().frame(width: size(drawer: 26, column: 24, mac: 22), height: size(drawer: 26, column: 24, mac: 22))

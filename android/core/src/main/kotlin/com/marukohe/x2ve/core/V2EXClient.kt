@@ -35,6 +35,7 @@ interface Storage {
 /** @param testHost replaces the site in tests. */
 class V2EXClient(private val folder: File, private val storage: Storage, private val testHost: String? = null) {
     val cookies = SavedCookies(storage)
+    val search by lazy { TopicSearch(testHost ?: "https://www.sov2ex.com") }
     private val http = OkHttpClient.Builder().cookieJar(cookies).callTimeout(40, TimeUnit.SECONDS)
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     /** OkHttp quietly sends a request again when a connection breaks, which must never happen to an action. */
@@ -254,17 +255,6 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
         return text
     }
 
-    private suspend fun <T> Call.await(read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (continuation.isActive) continuation.resumeWithException(e) }
-            override fun onResponse(call: Call, response: Response) {
-                val result = runCatching { response.use(read) }
-                if (continuation.isActive) result.fold(continuation::resume, continuation::resumeWithException)
-            }
-        })
-    }
-
     // Disk cache
 
     private fun file(path: String) =
@@ -305,4 +295,15 @@ class V2EXClient(private val folder: File, private val storage: Storage, private
             return names + floor + (if (MarkdownEditing.startsWithBlock(text)) "\n\n" else " ") + text
         }
     }
+}
+
+internal suspend fun <T> Call.await(read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) { if (continuation.isActive) continuation.resumeWithException(e) }
+        override fun onResponse(call: Call, response: Response) {
+            val result = runCatching { response.use(read) }
+            if (continuation.isActive) result.fold(continuation::resume, continuation::resumeWithException)
+        }
+    })
 }

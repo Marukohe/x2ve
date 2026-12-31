@@ -4,11 +4,31 @@ import XCTest
 @MainActor
 final class AccountTests: XCTestCase {
     private let app = XCUIApplication()
+    private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    private static var isFenced = false
     private let host = "http://127.0.0.1:8378"
+    /// An iPad, where a list and a page are side by side. The test runner itself is a phone app even there.
+    private static let isWide = {
+        let screen = XCUIScreen.main.screenshot().image.size
+        return min(screen.width, screen.height) >= 700
+    }()
 
     override func setUp() async throws {
         continueAfterFailure = false
+        // On its side an iPad shows the sidebar as well; upright it is hidden at first.
+        if Self.isWide { XCUIDevice.shared.orientation = ProcessInfo.processInfo.environment["PORTRAIT"] == nil ? .landscapeLeft : .portrait }
         _ = try await get("/reset")
+        // Links to the real site open in Safari, on purpose or by mistake. With the mock site as its proxy they are only noted there.
+        if !Self.isFenced || safari.state == .notRunning {
+            safari.launchArguments = ["-WebKit2HTTPProxy", host, "-WebKit2HTTPSProxy", host]
+            safari.launch()
+            Self.isFenced = true
+        }
+    }
+
+    // Not async: that would hang after a failure until the time is up.
+    override nonisolated func tearDown() {
+        MainActor.assumeIsolated { if Self.isWide { XCUIDevice.shared.orientation = .portrait } }
     }
 
     private func get(_ path: String) async throws -> String {
@@ -20,7 +40,7 @@ final class AccountTests: XCTestCase {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
         // Empty values hide what earlier tests saved.
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
-                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", "", "-replyStyle", "tree"]
+                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", "", "-feed", "", "-replyStyle", "tree"]
         app.launch()
     }
 
@@ -40,6 +60,39 @@ final class AccountTests: XCTestCase {
     private func see(_ text: String, line: UInt = #line) {
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 10), text, line: line)
+    }
+
+    /// The sidebar is a drawer on a phone, which the route opens. On an iPad it may have to be shown first.
+    private func tapInSidebar(_ label: String, line: UInt = #line) {
+        if Self.isWide {
+            let toggle = app.buttons.matching(NSPredicate(format: "label ENDSWITH '边栏'")).firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 20), line: line)
+            if toggle.label == "显示边栏" { toggle.tap() }
+        }
+        tap(label, line: line)
+    }
+
+    /// The match on the open page. On an iPad the list beside it often shows the same names, and comes first.
+    private func onPage(_ matches: XCUIElementQuery, line: UInt = #line) -> XCUIElement {
+        guard Self.isWide else { return matches.firstMatch }
+        let bar = app.navigationBars.containing(.button, identifier: "更多").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), line: line)
+        let edge = bar.frame.minX
+        for _ in 0..<20 {
+            if let match = matches.allElementsBoundByIndex.first(where: { $0.frame.minX >= edge }) { return match }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return matches.element(boundBy: matches.count)  // There is none
+    }
+
+    /// Popovers on an iPad have no button for it; a tap beside them closes them.
+    private func closeActions() {
+        if Self.isWide { app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.7)).tap() } else { app.buttons["关闭"].firstMatch.tap() }
+    }
+
+    /// Whether a sheet or a popover is open. SwiftUI's sheets are not among `sheets`, but the system marks the space around them.
+    private var hasPanel: Bool {
+        app.sheets.firstMatch.exists || app.popovers.firstMatch.exists || app.descendants(matching: .any)["PopoverDismissRegion"].firstMatch.exists
     }
 
     private func signIn(name: String = "me", password: String = "right") {
@@ -68,14 +121,14 @@ final class AccountTests: XCTestCase {
 
     func testSignInNotificationsAndSignOut() async throws {
         launch("drawer")
-        tap("登录")
+        tapInSidebar("登录")
         signIn(password: "wrong")
         see("Wrong password")
         shot("signin")
         signIn()
         waitForSheetToClose()
         shot("signedin-drawer")
-        tap("账号")
+        tapInSidebar("账号")
         see("提醒")
         shot("account")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提醒'")).firstMatch.tap()
@@ -88,10 +141,10 @@ final class AccountTests: XCTestCase {
         app.terminate()
 
         launch("drawer")
-        tap("登录")  // The saved account is hidden by the launch arguments, so sign in again.
+        tapInSidebar("登录")  // The saved account is hidden by the launch arguments, so sign in again.
         signIn()
         waitForSheetToClose()
-        tap("账号")
+        tapInSidebar("账号")
         tap("退出登录")
         XCTAssertTrue(app.buttons["登录"].firstMatch.waitForExistence(timeout: 10))
         try await Task.sleep(for: .seconds(2))
@@ -99,15 +152,23 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.contains("/signout"), log)
     }
 
-    func testHumanCheckAndTwoStep() async throws {
+    func testHumanCheck() async throws {
         _ = try await get("/reset?check=1")
         launch("drawer")
-        tap("登录")
+        tapInSidebar("登录")
         let check = app.webViews.links["I am human"]
         XCTAssertTrue(check.waitForExistence(timeout: 15))
         see("这一步需要你在 V2EX 的页面上完成")
         shot("check")
         check.tap()
+        signIn()
+        waitForSheetToClose()
+        XCTAssertTrue(app.buttons["账号"].waitForExistence(timeout: 10))
+    }
+
+    func testTwoStep() {
+        launch("drawer")
+        tapInSidebar("登录")
         signIn(name: "twostep")
         let code = app.textFields["两步验证码"]
         XCTAssertTrue(code.waitForExistence(timeout: 10))
@@ -143,38 +204,20 @@ final class AccountTests: XCTestCase {
 
         tap("更多")
         XCTAssertTrue(app.buttons["取消收藏"].firstMatch.waitForExistence(timeout: 10))
-        tap("感谢作者")
-        see("无法撤销")
-        shot("thank")
-        app.alerts.buttons["取消"].tap()
-        var log = try await get("/log")
-        XCTAssertFalse(log.contains("/thank/"), log)
-        tap("更多")
-        tap("感谢作者")
-        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
-        app.alerts.buttons["感谢"].tap()
-        see("感谢已发送")
-        tap("更多")
-        XCTAssertTrue(app.buttons["已感谢"].firstMatch.waitForExistence(timeout: 10))
         shot("topic-actions")
-        app.buttons["关闭"].firstMatch.tap()
+        closeActions()
+        XCTAssertTrue(app.buttons["取消收藏"].waitForNonExistence(timeout: 5))
 
         tap("第 2 楼的操作")
         see("屏蔽 bob")
         shot("reply-actions")
-        app.buttons["感谢"].firstMatch.tap()
-        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
-        app.alerts.buttons["感谢"].tap()
-        see("感谢已发送")
-
-        tap("第 2 楼的操作")
         app.buttons["回复"].firstMatch.tap()
         let editor = app.descendants(matching: .any)["reply-text"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         try await Task.sleep(for: .seconds(1.5))
         // The topic stays in view, with the reply being answered above the bar.
-        XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable)
+        XCTAssertTrue(onPage(app.staticTexts.matching(identifier: "Mock topic")).isHittable)
         XCTAssertTrue(app.buttons["第 2 楼的操作"].isHittable)
         XCTAssertLessThan(app.buttons["第 2 楼的操作"].frame.maxY, editor.frame.minY)
         editor.typeText("too fast")
@@ -188,12 +231,50 @@ final class AccountTests: XCTestCase {
         see("a & 50% + b")
         shot("replied")
 
-        log = try await get("/log")
+        let log = try await get("/log")
         let sent = log.split(separator: "\n").map(String.init)
         XCTAssertEqual(sent.filter { $0.contains("/favorite/topic/7") }.count, 1, log)
-        XCTAssertEqual(sent.filter { $0.contains("/thank/topic/7") }.count, 1, log)
-        XCTAssertEqual(sent.filter { $0.contains("/thank/reply/12") }.count, 1, log)
         XCTAssertTrue(sent.last?.contains(#""content": "@bob a & 50% + b", "parent": "12""#) == true, log)
+    }
+
+    /// Asks before spending coins.
+    func testThankTopic() async throws {
+        launch("t/7")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("更多")
+        tap("感谢作者")
+        see("无法撤销")
+        shot("thank")
+        app.alerts.buttons["取消"].tap()
+        var log = try await get("/log")
+        XCTAssertFalse(log.contains("/thank/"), log)
+        tap("更多")
+        tap("感谢作者")
+        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
+        app.alerts.buttons["感谢"].tap()
+        see("感谢已发送")
+        tap("更多")
+        XCTAssertTrue(app.buttons["已感谢"].firstMatch.waitForExistence(timeout: 10))
+        shot("thanked")
+        log = try await get("/log")
+        XCTAssertEqual(log.components(separatedBy: "/thank/topic/7").count, 2, log)
+    }
+
+    func testThankReply() async throws {
+        launch("t/7")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("第 2 楼的操作")
+        see("屏蔽 bob")
+        app.buttons["感谢"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["感谢"].waitForExistence(timeout: 5))
+        app.alerts.buttons["感谢"].tap()
+        see("感谢已发送")
+        let log = try await get("/log")
+        XCTAssertEqual(log.components(separatedBy: "/thank/reply/12").count, 2, log)
     }
 
     func testFormattingAndPreview() async throws {
@@ -566,6 +647,169 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(log.last?.contains(#""content": "@ann yes", "parent": "306""#) == true, "\(log)")
     }
 
+    // MARK: Naming people with @
+
+    private func mention(_ name: String) -> XCUIElement { app.buttons["提及 \(name)"].firstMatch }
+
+    /// Who is offered, in reading order.
+    private var mentions: [String] {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '提及 '")).allElementsBoundByIndex
+            .map { ($0.frame, String($0.label.dropFirst(3))) }.sorted { ($0.0.minY, $0.0.minX) < ($1.0.minY, $1.0.minX) }.map(\.1)
+    }
+
+    private func expectMentions(_ names: [String], line: UInt = #line) {
+        let end = Date(timeIntervalSinceNow: 5)
+        while mentions != names, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(mentions, names, line: line)
+    }
+
+    /// Keys take effect a moment after they were typed.
+    private func expectText(_ text: String, line: UInt = #line) {
+        let end = Date(timeIntervalSinceNow: 5)
+        while editor.value as? String != text, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(editor.value as? String, text, line: line)
+    }
+
+    private func openReply(_ topic: Int) {
+        launch("t/\(topic)")
+        see("Body of the topic")
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("写回复")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Two people in a reply to the topic, without choosing a floor first.
+    func testMentionInReplyToTopic() async throws {
+        openReply(201)
+        editor.typeText("@")
+        // Whoever replied last comes first, each once and without myself.
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        shot("mention-1-all")
+        // They must cover neither the text nor its buttons.
+        let popup = app.descendants(matching: .any)["mentions"].firstMatch.frame
+        XCTAssertLessThanOrEqual(popup.maxY, editor.frame.minY)
+        XCTAssertGreaterThan(popup.maxY, editor.frame.minY - 60)
+        editor.typeText("AN")
+        expectMentions(["ann", "dan"])
+        shot("mention-2-filtered")
+        mention("ann").tap()
+        expectMentions([])
+        XCTAssertEqual(editor.value as? String, "@ann ")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        editor.typeText("@b")
+        expectMentions(["bob"])
+        mention("bob").tap()
+        XCTAssertEqual(editor.value as? String, "@ann @bob ")
+        editor.typeText("thanks")
+        shot("mention-3-written")
+        tap("预览")
+        let preview = app.textViews.matching(NSPredicate(format: "value CONTAINS '@ann @bob thanks'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@ann @bob thanks", "parent": """#) == true, "\(log)")
+    }
+
+    /// Naming somebody else does not change whom a reply answers, and a refused reply keeps everything.
+    func testMentionInAnswer() async throws {
+        openAnswer(201, floor: 4)
+        editor.typeText("too fast @")
+        expectMentions(["dan", "cat", "spammer", "ann", "fay"])  // bob is being answered
+        shot("mention-4-answer")
+        editor.typeText("fa")
+        mention("fay").tap()
+        XCTAssertEqual(editor.value as? String, "too fast @fay ")
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        app.buttons["send-reply"].tap()
+        see("You are replying too fast")
+        XCTAssertEqual(editor.value as? String, "too fast @fay ")
+        XCTAssertTrue(target.label.hasPrefix("#4 bob："), target.label)
+        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 14) + "see @fay")
+        expectMentions(["fay"])  // A name written by hand, sent as it is
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 2, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@bob see @fay", "parent": "305""#) == true, "\(log)")
+    }
+
+    /// Text that only looks like a name, and names nobody picked.
+    func testMentionNotPicked() async throws {
+        openReply(201)
+        editor.typeText("me@")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(mentions, [])
+        editor.typeText("b.c @")
+        XCTAssertTrue(mention("ann").waitForExistence(timeout: 5))
+        XCTAssertFalse(mention("me").exists)
+        editor.typeText("nobody")
+        expectMentions([])
+        app.buttons["send-reply"].tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertTrue(log.last?.contains(#""content": "me@b.c @nobody", "parent": """#) == true, "\(log)")
+    }
+
+    /// Whoever is blocked while the topic is open is no longer offered, not even its author.
+    func testMentionWithoutBlocked() async throws {
+        openReply(201)
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        tap("收起键盘")  // The empty bar closes
+        for (floor, name) in [(6, "spammer"), (5, "ann")] {  // ann wrote the topic
+            tap("第 \(floor) 楼的操作")
+            tap("屏蔽 \(name)")
+            see("已屏蔽 \(name)")
+        }
+        tap("写回复")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "bob", "fay"])
+        shot("mention-6-blocked")
+        editor.typeText("an")
+        expectMentions(["dan"])
+    }
+
+    /// With a real keyboard. Without people to pick, the keys do what they always did.
+    func testMentionKeys() async throws {
+        // The simulator gets neither XCTest's constant for Return nor any Escape, so Escape has to be tried on a Mac.
+        let returnKey = "\n"
+        openReply(201)
+        editor.typeText("@")
+        expectMentions(["dan", "cat", "spammer", "ann", "bob", "fay"])
+        editor.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(mention("cat").isSelected)
+        shot("mention-5-keys")
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.upArrow, modifierFlags: [])
+        editor.typeKey(returnKey, modifierFlags: [])
+        expectText("@cat ")
+        editor.typeKey("z", modifierFlags: .command)
+        expectText("@")
+        editor.typeKey("z", modifierFlags: [.command, .shift])
+        expectText("@cat ")
+        editor.typeText("@fa")
+        expectMentions(["fay"])
+        editor.typeKey(.tab, modifierFlags: [])
+        expectText("@cat @fay ")
+        editor.typeText("so")
+        editor.typeKey(returnKey, modifierFlags: [])
+        expectText("@cat @fay so\n")
+        editor.typeText("@b")
+        expectMentions(["bob"])
+        editor.typeKey(returnKey, modifierFlags: .command)
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""content": "@cat @fay so\r\n@b", "parent": """#) == true, "\(log)")
+    }
+
     /// Sheets of fixed height must come back down if the system makes them fill the screen.
     func testSheetKeepsHeight() {
         app.launchEnvironment["X2VE_TALL_SHEET"] = "1"
@@ -573,7 +817,14 @@ final class AccountTests: XCTestCase {
         tap("第 1 楼的操作")
         Thread.sleep(forTimeInterval: 3)
         shot("sheet-height")
-        XCTAssertGreaterThan(app.buttons["关闭"].firstMatch.frame.minY, app.frame.height / 2)
+        if Self.isWide {
+            // There is no sheet on an iPad: the same actions open beside the button, only as high as their rows.
+            let menu = app.popovers.firstMatch.frame, rows = app.buttons["回复"].firstMatch.frame.union(app.buttons["屏蔽 ann"].firstMatch.frame)
+            XCTAssertTrue(menu.insetBy(dx: -20, dy: -20).intersects(app.buttons["第 1 楼的操作"].firstMatch.frame), "\(menu)")
+            XCTAssertTrue(menu.contains(rows) && menu.height < rows.height + 40, "\(menu) \(rows)")
+        } else {
+            XCTAssertGreaterThan(app.buttons["关闭"].firstMatch.frame.minY, app.frame.height / 2)
+        }
         tap("屏蔽 ann")
         see("已屏蔽 ann")
     }
@@ -585,6 +836,7 @@ final class AccountTests: XCTestCase {
         signIn()
         waitForSheetToClose()
         let editor = app.textViews["reply-text"], keyboard = app.keyboards.firstMatch
+        let titles = app.staticTexts.matching(identifier: "Mock topic"), avatars = app.buttons.matching(identifier: "ann 的主页")
         func open(line: UInt = #line) {
             // A round button while reading, a field once there is a draft
             if app.buttons["写回复"].exists { tap("写回复") } else { editor.tap() }
@@ -595,19 +847,26 @@ final class AccountTests: XCTestCase {
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), name, line: line)
             Thread.sleep(forTimeInterval: 0.7)
             shot("hide-" + name)
-            XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable, name, line: line)
-            XCTAssertFalse(app.sheets.firstMatch.exists || app.buttons["屏蔽 bob"].exists, name, line: line)
+            XCTAssertTrue(onPage(titles).isHittable, name, line: line)
+            XCTAssertFalse(hasPanel || app.buttons.matching(NSPredicate(format: "label BEGINSWITH '屏蔽 '")).firstMatch.exists, name, line: line)
         }
+        // Without the keyboard the same button does open its actions, and `hasPanel` notices.
+        tap("第 1 楼的操作")
+        see("屏蔽 ann")
+        XCTAssertTrue(hasPanel)
+        closeActions()
+        XCTAssertTrue(app.buttons["屏蔽 ann"].waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.7)
         open()
         shot("hide-0-open")
-        app.staticTexts["Mock topic"].firstMatch.tap()
+        onPage(titles).tap()
         gone("1-title")
         XCTAssertTrue(app.buttons["写回复"].firstMatch.isHittable)  // The empty bar closed
         open()
         app.textViews.matching(NSPredicate(format: "value CONTAINS 'Body of the topic'")).firstMatch.tap()
         gone("2-text")
         open()
-        app.buttons["ann 的主页"].firstMatch.tap()
+        onPage(avatars).tap()
         gone("3-avatar")
         open()
         app.buttons["第 1 楼的操作"].firstMatch.tap()
@@ -618,30 +877,36 @@ final class AccountTests: XCTestCase {
         gone("5-draft")
         XCTAssertEqual(editor.value as? String, "draft")
         // With the keyboard away, everything reacts again.
-        app.buttons["ann 的主页"].firstMatch.tap()
+        onPage(avatars).tap()
         see("第 42 号会员")
     }
 
     /// V2EX links open inside the app, but this one must leave it.
-    func testOpenInBrowser() {
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    func testOpenInBrowser() async throws {
         launch("t/7")
         see("Body of the topic")
         tap("更多")
         tap("在浏览器中打开")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
-        safari.terminate()
+        var asked = ""
+        for _ in 0..<30 where !asked.contains("www.v2ex.com:443") {
+            try await Task.sleep(for: .milliseconds(500))
+            asked = try await get("/outside")
+        }
+        XCTAssertTrue(asked.contains("www.v2ex.com:443"), asked)
     }
 
     /// The heading is there before the page has loaded.
     func testSlowTopic() async throws {
-        launch()
+        launch("settings")
+        tap("清除离线内容")  // Earlier tests have opened the same topic
+        tap("关闭")
         see("Mock topic")
         _ = try await get("/reset?slow=1")
         app.staticTexts["Mock topic"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
         shot("slow-1-loading")
-        XCTAssertTrue(app.staticTexts["Mock topic"].firstMatch.isHittable)
+        XCTAssertTrue(onPage(app.staticTexts.matching(identifier: "Mock topic")).isHittable)
         XCTAssertFalse(app.buttons["写回复"].exists)
         see("Body of the topic")
         shot("slow-2-loaded")
@@ -655,7 +920,7 @@ final class AccountTests: XCTestCase {
         see("Mock / Tester")
         see("I write about tests.")
         see("ann-hub")
-        see("Mock topic")
+        XCTAssertTrue(onPage(app.staticTexts.matching(identifier: "Mock topic")).waitForExistence(timeout: 10))
         shot("member-topics")
         tap("回复")
         see("Written by ann")
@@ -666,6 +931,11 @@ final class AccountTests: XCTestCase {
         tap("bob 的主页")  // A reply's avatar
         see("对方隐藏了主题列表")
         shot("member-hidden")
+    }
+
+    func testMemberActions() {
+        launch("member/bob")
+        see("对方隐藏了主题列表")
         tap("更多")
         shot("member-actions")
         tap("屏蔽 bob")
@@ -677,7 +947,7 @@ final class AccountTests: XCTestCase {
         // Links to other sites open a web page inside the app.
         launch("member/ann")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ann-hub")).firstMatch.tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.webViews.staticTexts["Another site"].waitForExistence(timeout: 15))
     }
 
     func testNewTopic() async throws {
@@ -698,6 +968,9 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         search.typeText("python")
+        XCTAssertFalse(app.buttons["search-topics"].exists)
+        search.typeText("\n")  // Nothing to submit here
+        XCTAssertTrue(search.exists)
         shot("compose-node")
         app.staticTexts["节点 0"].firstMatch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 10))
@@ -785,6 +1058,105 @@ final class AccountTests: XCTestCase {
         for action in ["/unfavorite/node/2", "/unfavorite/node/1", "/favorite/node/1"] { XCTAssertTrue(log.contains("\"" + action), log) }
     }
 
+    private func result(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    func testSearchTopics() async throws {
+        let screen = XCUIScreen.main.screenshot().image.size, isWide = min(screen.width, screen.height) >= 700
+        if isWide { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch("drawer")
+        tap("登录")
+        signIn()
+        waitForSheetToClose()
+        XCTAssertTrue(app.buttons["账号"].firstMatch.waitForExistence(timeout: 10))
+        tap("搜索")
+        let field = app.textFields["搜索节点和主题"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("lamp")
+        XCTAssertTrue(app.buttons["search-topics"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("search-sheet")
+        var log = try await get("/log")
+        XCTAssertFalse(log.contains("/api/search"), log)  // Nothing leaves the device while typing
+        field.typeText("\n")
+        XCTAssertTrue(result("Topic 0 about lamp").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["搜索结果由 sov2ex.com 提供"].exists)
+        XCTAssertTrue(result("回复 · A reply with lamp in it").exists)
+        XCTAssertTrue(result("Some lamp & more <b>").exists)
+        sleep(1)
+        shot("search")
+        app.buttons["最新"].tap()
+        let first = result("New 0 about lamp"), last = result("New 24 about lamp")
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        // On an iPad the list is on the left, beside the page.
+        func swipe(_ from: CGFloat, _ to: CGFloat) {
+            let x = isWide ? result("about lamp").frame.midX / app.frame.width : 0.5
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)))
+        }
+        for _ in 0..<15 where !last.exists { swipe(0.8, 0.3) }
+        XCTAssertTrue(last.exists)
+        shot("search-end")
+        for _ in 0..<15 where !(first.exists && first.isHittable) { swipe(0.4, 0.9) }
+        first.tap()
+        see("Body of the topic")
+        sleep(1)
+        shot("search-topic")
+        if !isWide { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        log = try await get("/log")
+        let asked = log.split(separator: "\n").filter { $0.contains("/api/search") }
+        XCTAssertEqual(asked.count, 3, log)  // Coming back does not search again
+        XCTAssertTrue(asked.allSatisfy { $0.contains(#""q": "lamp""#) && $0.contains(#""cookie": null"#) }, log)
+        XCTAssertTrue(asked[0].contains(#""sort": "sumup", "start": "0""#), log)
+        XCTAssertTrue(asked[2].contains(#""sort": "created", "start": "20""#), log)
+        if isWide { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    func testSearchProblems() async throws {
+        launch("search/nothing")
+        see("没有找到相关主题")
+        shot("search-nothing")
+        for (words, problem) in [("busy", "请求太频繁，过一会儿再试"), ("broken", "搜索暂时不可用，过一会儿再试"), ("offline", "连不上 sov2ex.com，请检查网络")] {
+            app.terminate()
+            launch("search/" + words)
+            see(problem)
+            shot("search-" + words)
+            if words == "offline" { continue }
+            tap("重试")
+            XCTAssertTrue(result("Topic 0 about \(words)").waitForExistence(timeout: 10), words)
+        }
+
+        // The next page fails once.
+        app.terminate()
+        launch("search/halfway")
+        XCTAssertTrue(result("Topic 0 about halfway").waitForExistence(timeout: 10))
+        for _ in 0..<12 where !(app.buttons["重试"].exists && app.buttons["重试"].isHittable) { app.swipeUp() }
+        see("搜索暂时不可用，过一会儿再试")
+        shot("search-halfway")
+        tap("重试")
+        for _ in 0..<5 where !result("Topic 24 about halfway").exists { app.swipeUp() }
+        XCTAssertTrue(result("Topic 24 about halfway").exists)
+
+        // The answer in the first order comes last.
+        app.terminate()
+        launch("search/slow")
+        tap("最新")
+        XCTAssertTrue(result("New 0 about slow").waitForExistence(timeout: 10))
+        sleep(5)
+        XCTAssertTrue(result("New 0 about slow").exists)
+        XCTAssertFalse(result("Topic 0 about slow").exists)
+
+        XCTAssertTrue(result("New 1 about slow").exists)
+        app.terminate()
+        app.launchArguments = app.launchArguments.map { $0 == "()" ? "(spammer)" : $0 }
+        app.launchEnvironment["X2VE_ROUTE"] = "search/lamp"
+        app.launch()
+        XCTAssertTrue(result("Topic 2 about lamp").waitForExistence(timeout: 10))
+        XCTAssertFalse(result("Topic 1 about lamp").exists)
+    }
+
     func testShare() {
         launch("t/7")
         see("Body of the topic")
@@ -803,8 +1175,7 @@ final class AccountTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Buy my things"].waitForNonExistence(timeout: 5))
         shot("blocked")
 
-        tap("更多")
-        tap("举报主题")
+        tap("写回复")
         signIn()
         waitForSheetToClose()
         tap("更多")
@@ -814,15 +1185,70 @@ final class AccountTests: XCTestCase {
         let log = try await get("/log")
         XCTAssertTrue(log.contains("/report/topic/7"), log)
 
-        app.navigationBars.buttons.firstMatch.tap()
+        if !Self.isWide { app.navigationBars.buttons.firstMatch.tap() }  // Beside the page the list is always there
         see("Members only")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Spam topic'")).firstMatch.exists)
-        tap("打开侧栏")
-        tap("设置")
+        if !Self.isWide { tap("打开侧栏") }
+        tapInSidebar("设置")
         see("已屏蔽的用户")
         shot("blocked-settings")
         app.swipeUp()
         tap("取消屏蔽")
         XCTAssertTrue(app.buttons["取消屏蔽"].waitForNonExistence(timeout: 5))
+    }
+
+    func testReportSignedOut() {
+        launch("t/7")
+        see("Body of the topic")
+        tap("更多")
+        tap("举报主题")  // Asks to sign in first
+        signIn()
+        waitForSheetToClose()
+        see("Body of the topic")
+    }
+
+    /// Wherever signing in is asked for, also in the menus that close at the same moment, the form comes up, every time.
+    func testSignInFromMenus() {
+        launch("t/7")
+        see("Body of the topic")
+        let name = app.textFields["用户名"]
+        for (menu, item) in [("更多", "感谢作者"), ("更多", "加入收藏"), ("更多", "举报主题"), ("第 2 楼的操作", "感谢"), ("第 2 楼的操作", "回复")] {
+            tap(menu)
+            tap(item)
+            XCTAssertTrue(name.waitForExistence(timeout: 10), item)
+            Thread.sleep(forTimeInterval: 1)
+            shot("ask-\(item)")
+            tap("关闭")
+            XCTAssertTrue(name.waitForNonExistence(timeout: 5), item)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        tap("写回复")
+        signIn()
+        waitForSheetToClose()
+        tap("第 2 楼的操作")
+        tap("查看对话")
+        XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout: 10))
+    }
+
+    /// Pages opened from one another stay in the app, however they were reached.
+    func testLinksBetweenPages() async throws {
+        launch()
+        tap("ann 的主页")
+        see("第 42 号会员")
+        onPage(app.staticTexts.matching(identifier: "Mock topic")).tap()
+        see("Body of the topic")
+        onPage(app.buttons.matching(identifier: "Test")).tap()  // Its node
+        XCTAssertTrue(app.navigationBars["Test"].waitForExistence(timeout: 10))
+        shot("links-node")
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 10))
+        onPage(app.buttons.matching(identifier: "ann 的主页")).tap()
+        see("I write about tests.")
+        app.links["My topic"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 10))
+        shot("links-topic")
+        XCTAssertEqual(app.state, .runningForeground)
+        let outside = try await get("/outside")
+        XCTAssertFalse(outside.contains("v2ex.com"), outside)
     }
 }

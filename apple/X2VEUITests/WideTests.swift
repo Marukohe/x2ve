@@ -16,8 +16,9 @@ final class WideTests: XCTestCase {
 
     private func launch(_ route: String? = nil) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
+        // Empty values hide what earlier tests saved, such as a list that exists on the mock site only.
         app.launchArguments = ["-appearance", ProcessInfo.processInfo.environment["LOOK"] ?? "system", "-AppleLanguages", "(zh-Hans)",
-                               "-account", "", "-blocked", "()", "-replyStyle", "tree"]
+                               "-account", "", "-blocked", "()", "-pinned", "", "-siteNodes", "", "-feed", "", "-replyStyle", "tree"]
         app.launch()
     }
 
@@ -34,11 +35,25 @@ final class WideTests: XCTestCase {
     }
 
     /// Actions open beside the button that was tapped, wherever it is; against the mock site.
-    func testMenusBesideButtons() {
+    func testMenusBesideButtons() throws {
         app.launchEnvironment["X2VE_HOST"] = "http://127.0.0.1:8378"
         launch("t/100")
         let more = app.buttons["更多"].firstMatch, copy = app.buttons["复制链接"], reply = app.buttons["回复"].firstMatch
-        XCTAssertTrue(app.buttons["第 1 楼的操作"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 20))  // Comes with the topic; the first reply may be far below
+        func drag(from: CGFloat, to: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: from))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: to)))
+        }
+        /// Scrolls to the replies if none is in view: down first, then back up in case it went past them.
+        func buttonsInView() -> [XCUIElement] {
+            for step in 0...24 {
+                let found = app.buttons.matching(NSPredicate(format: "label ENDSWITH '楼的操作'")).allElementsBoundByIndex.filter(\.isHittable)
+                if !found.isEmpty { return found }
+                if step < 12 { drag(from: 0.8, to: 0.3) } else { drag(from: 0.3, to: 0.8) }
+                sleep(1)
+            }
+            return []
+        }
         func close(_ item: XCUIElement) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)).tap()
             XCTAssertTrue(item.waitForNonExistence(timeout: 5))
@@ -64,8 +79,9 @@ final class WideTests: XCTestCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         sleep(1)
         for round in 1...4 {
-            let buttons = app.buttons.matching(NSPredicate(format: "label ENDSWITH '楼的操作'")).allElementsBoundByIndex.filter(\.isHittable)
-            let button = round.isMultiple(of: 2) ? buttons.first! : buttons.last!, frame = button.frame
+            let buttons = buttonsInView()
+            let button = try XCTUnwrap(round.isMultiple(of: 2) ? buttons.first : buttons.last, "Round \(round): no reply button in view, even after scrolling")
+            let frame = button.frame
             button.tap()
             XCTAssertTrue(reply.waitForExistence(timeout: 5))
             shot("menu-\(round)-reply")
@@ -73,8 +89,7 @@ final class WideTests: XCTestCase {
             let menu = reply.frame.union(block.frame)
             XCTAssertTrue(menu.insetBy(dx: -60, dy: -60).intersects(frame), "\(menu) \(frame)")
             close(reply)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.8))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45)))
+            drag(from: 0.8, to: 0.45)
             sleep(2)
         }
     }
@@ -85,7 +100,7 @@ final class WideTests: XCTestCase {
             app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-sidebarWidth", "<real>\(width)</real>", "-textScale", "<real>\(scale)</real>"]
             app.launch()
             XCTAssertTrue(app.buttons["技术"].firstMatch.waitForExistence(timeout: 20))
-            XCTAssertTrue(app.buttons["查找节点"].firstMatch.waitForExistence(timeout: 5), "\(scale) \(width)")
+            XCTAssertTrue(app.buttons["搜索"].firstMatch.waitForExistence(timeout: 5), "\(scale) \(width)")
             XCTAssertEqual(app.staticTexts["x2ve"].firstMatch.exists, named, "\(scale) \(width)")
             shot("fit-\(Int(scale * 100))-\(width)")
         }
@@ -167,6 +182,69 @@ final class WideTests: XCTestCase {
             if round.isMultiple(of: 2) { XCTAssertLessThan(row.frame.width, 80, "\(round)") } else { XCTAssertEqual(row.frame.width, named, accuracy: 2, "\(round)") }
         }
         handle.doubleTap()
+    }
+
+    /// The sidebar marks a list only while the column beside it shows that list; against the mock site.
+    func testSidebarFollowsList() async throws {
+        let host = "http://127.0.0.1:8378"
+        _ = try await URLSession.shared.data(from: URL(string: host + "/reset")!)
+        app.launchEnvironment["X2VE_HOST"] = host
+        launch()
+        let handle = app.buttons["调整侧栏大小"], hot = app.buttons["最热"].firstMatch, account = app.buttons["账号"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 20))
+        /// Other columns have selected buttons of their own, such as the order of search results.
+        func marked() -> [String] {
+            app.buttons.matching(NSPredicate(format: "isSelected == true")).allElementsBoundByIndex.filter { $0.frame.maxX <= handle.frame.midX }.map(\.label)
+        }
+        func backToHot(line: UInt = #line) {
+            hot.tap()
+            XCTAssertTrue(app.navigationBars["最热"].waitForExistence(timeout: 10), line: line)
+            XCTAssertEqual(marked(), ["最热"], line: line)
+        }
+        backToHot()  // Whatever an earlier run left
+
+        // A page beside the list changes nothing.
+        let topic = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mock topic'")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 20))
+        topic.tap()
+        XCTAssertTrue(app.buttons["更多"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(marked(), ["最热"])
+        shot("follow-1-topic")
+
+        app.buttons["搜索"].firstMatch.tap()
+        let words = app.textFields["搜索节点和主题"]
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        words.tap()
+        words.typeText("lamp\n")
+        XCTAssertTrue(app.navigationBars["lamp"].waitForExistence(timeout: 10))
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(marked(), [])
+        shot("follow-2-search")
+        backToHot()
+        shot("follow-3-back")
+
+        app.buttons["登录"].firstMatch.tap()
+        for (field, text) in [(app.textFields["用户名"], "me"), (app.secureTextFields["密码"], "right"), (app.textFields["图中的验证码"], "abcd")] {
+            XCTAssertTrue(field.waitForExistence(timeout: 20))
+            field.tap()
+            field.typeText(text)
+        }
+        let submit = app.buttons["submit-signin"]
+        await fulfillment(of: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: submit)], timeout: 20)  // The captcha has to load
+        submit.tap()
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        XCTAssertTrue(submit.waitForNonExistence(timeout: 15))
+        for name in ["收藏", "提醒"] {
+            account.tap()
+            let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            item.tap()
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10))
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(marked(), [], name)
+            shot("follow-4-" + name)
+            backToHot()
+        }
     }
 
     func testColumns() {

@@ -242,6 +242,9 @@ struct TopicView: View {
                 }
                 reply.findPeople = { store.conversation.people(besides: account.account?.username) }
                 reply.hasPeople = { store.replies.contains { !isMe($0.author) } }
+                reply.findMentions = {
+                    Mention.people(author: store.topic.map { Mention.Person(name: $0.author, avatar: $0.avatar) }, replies: store.replies)
+                }
                 reply.isHidden = { isMe($0) || account.isBlocked($0) }
                 reply.linksReplies = { store.topic?.access?.linksReplies ?? true }
                 reply.sent = { show(tr("Reply sent")); Task { await store.refresh() } }
@@ -297,7 +300,7 @@ struct TopicView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if store.topic != nil {
-                ReplyBar(state: reply, signIn: account.account == nil ? { app.showsSignIn = true } : nil)
+                ReplyBar(state: reply, signIn: account.account == nil ? { app.askToSignIn() } : nil)
                     .overlay(alignment: .top) { noticeLabel }
             }
         }
@@ -359,8 +362,8 @@ struct TopicView: View {
             selected = nil
             switch action {
             case .reply: signedIn { reply.answer(target) }
-            case .thank: signedIn { thanking = .reply(target) }
-            case .conversation: focused = target
+            case .thank: signedIn { OpenPopover.afterClosing { thanking = .reply(target) } }
+            case .conversation: OpenPopover.afterClosing { focused = target }
             case .block: block(target.author)
             }
         }
@@ -369,7 +372,7 @@ struct TopicView: View {
     private func thankOrFavorite(_ action: TopicActions.Action) {
         signedIn {
             switch action {
-            case .thank: thanking = .topic
+            case .thank: OpenPopover.afterClosing { thanking = .topic }
             case .favorite:
                 let added = store.topic?.access?.favorited != true
                 run(added ? tr("Added to favorites") : tr("Removed from favorites")) { try await store.toggleFavorite() }
@@ -387,7 +390,7 @@ struct TopicView: View {
     }
 
     private func signedIn(_ action: () -> Void) {
-        if account.account == nil { app.showsSignIn = true } else { action() }
+        if account.account == nil { app.askToSignIn() } else { action() }
     }
 
     private func block(_ name: String) {
@@ -413,8 +416,8 @@ struct TopicView: View {
                 Haptics.light()
                 if let success { show(success) }
             } catch is CancellationError {
-            } catch V2EXError.loginRequired { app.showsSignIn = true
-            } catch { problem = error.localizedDescription }
+            } catch V2EXError.loginRequired { app.askToSignIn()
+            } catch { OpenPopover.afterClosing { problem = error.localizedDescription } }
         }
     }
 
@@ -689,7 +692,7 @@ private struct TopicActions: View {
             ] + (!Self.isOther(author) ? [] : [
                 ActionItem(icon: "flag", title: tr("Report topic")) {
                     dismiss()
-                    if account.account == nil { app.showsSignIn = true } else { report() }
+                    if account.account == nil { app.askToSignIn() } else { report() }
                 },
                 ActionItem(icon: "nosign", title: tr("Block \(author)")) { dismiss(); account.block(author); app.path.removeLast() }
             ]))

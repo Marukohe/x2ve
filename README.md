@@ -7,6 +7,7 @@ An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Andr
 **[Preview](preview/README.md)** on every platform, in light and dark
 
 - Read home tabs, nodes, topics and member pages without signing in
+- Search topics and replies, by best match or newest first
 - Replies in nested boxes, as a tree or in five other layouts, with their floor numbers
 - Post topics and reply in Markdown, thank, favorite, block and report
 - Notifications and the daily check-in
@@ -29,7 +30,7 @@ Each folder's README has the details.
 
 ## Privacy
 
-The app talks to V2EX directly, and the Mac app also asks GitHub for new versions. Your password is sent only to V2EX and is not stored; the session stays on your device.
+The app talks to V2EX directly, and the Mac app also asks GitHub for new versions. Topic search uses [sov2ex.com](https://www.sov2ex.com), an independent index of V2EX: when you submit a search, and only then, your words are sent there, without your V2EX session. Filtering nodes as you type stays on your device. Your password is sent only to V2EX and is not stored; the session stays on your device.
 
 ## License
 
