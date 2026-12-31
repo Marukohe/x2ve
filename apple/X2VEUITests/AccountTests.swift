@@ -423,6 +423,47 @@ final class AccountTests: XCTestCase {
         }
     }
 
+    /// Turned upright while writing, the bar once kept its width, which pushed both edges of the page and the send button off the screen.
+    func testReplyBarFitsTurnedScreen() async throws {
+        try XCTSkipUnless(Self.isWide, "A phone stays upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        openAnswer(201, floor: 1)
+        let send = app.buttons["send-reply"], whom = target.label
+        let list = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mock topic'")).firstMatch
+        let text = "A reply that is long enough to need another line as soon as there is less room for it beside the list. "
+        XCTAssertTrue(whom.hasPrefix("#1 "), whom)
+        editor.typeText(text)
+        tap("粗体")  // Leaves the cursor between the marks
+        func fits(_ step: String, line: UInt = #line) -> CGFloat {
+            Thread.sleep(forTimeInterval: 2)
+            shot("turn-" + step)
+            let page = list.frame.maxX...app.windows.firstMatch.frame.maxX, room = min(page.upperBound - page.lowerBound, 740)
+            XCTAssertGreaterThanOrEqual(editor.frame.minX, page.lowerBound, step, line: line)
+            XCTAssertLessThanOrEqual(send.frame.maxX, page.upperBound, step, line: line)
+            XCTAssertEqual(editor.frame.width, room - 24, accuracy: 6, step, line: line)
+            XCTAssertLessThanOrEqual(app.buttons["第 1 楼的操作"].firstMatch.frame.maxX, page.upperBound, step, line: line)
+            XCTAssertTrue(send.isHittable, step, line: line)
+            XCTAssertTrue(app.keyboards.firstMatch.exists, step, line: line)
+            XCTAssertLessThanOrEqual(send.frame.maxY, app.keyboards.firstMatch.frame.minY + 2, step, line: line)
+            XCTAssertEqual(target.label, whom, step, line: line)
+            return editor.frame.width
+        }
+        let wide = fits("1-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        let narrow = fits("2-upright")
+        XCUIDevice.shared.orientation = .landscapeRight
+        XCTAssertEqual(fits("3-landscape"), wide, accuracy: 1)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertEqual(fits("4-upright"), narrow, accuracy: 1)
+        editor.typeText("big")
+        XCTAssertEqual(editor.value as? String, text + "**big**")
+        send.tap()
+        see("回复已发送")
+        let log = try await sent()
+        XCTAssertEqual(log.count, 1, "\(log)")
+        XCTAssertTrue(log.first?.contains("**big**") == true, "\(log)")
+    }
+
     // MARK: Answering several people
 
     private var target: XCUIElement { app.staticTexts["reply-target"].firstMatch }
