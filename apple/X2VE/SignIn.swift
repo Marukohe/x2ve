@@ -313,7 +313,7 @@ struct SignInSheet: View {
                 }
             }
         }
-        .modifier(SignInSize(height: model.step == .page ? nil : ceil(headerHeight + formHeight) + 1))
+        .modifier(SignInSize(height: model.step == .page ? nil : ceil(headerHeight + formHeight) + 1, isExact: model.step == .code))
         .onDisappear { SignInModel.discard(model) }
         .onChange(of: model.isDone) { Haptics.light(); dismiss() }
         .onChange(of: model.needsPage, initial: true) { _, needed in
@@ -449,12 +449,31 @@ struct PageView: UIViewRepresentable {
 /// Fits the form, and gives the site's own page all the room there is.
 struct SignInSize: ViewModifier {
     let height: CGFloat?
+    /// Keeps to `height` in wide windows while the keyboard is open.
+    var isExact = false
 
     func body(content: Content) -> some View {
         if Layout.shared.isWide, #available(iOS 18, *) {
-            content.frame(width: height == nil ? 560 : 420, height: height ?? 640).presentationSizing(.fitted)
+            let size = CGSize(width: height == nil ? 560 : 420, height: height ?? 640)
+            // Where the keyboard leaves less room, the exact one gives way and scrolls.
+            content.frame(minWidth: size.width, idealWidth: size.width, maxWidth: size.width,
+                          minHeight: isExact ? 0 : size.height, idealHeight: size.height, maxHeight: size.height)
+                .presentationSizing(Sizing(exact: isExact ? size : nil))
         } else {
             content.presentationDetents([height.map { .height($0) } ?? .large])
+        }
+    }
+
+    /// Fits the content like `.fitted`, unless the size is given. Measuring adds what the keyboard covers of the sheet,
+    /// so the sheet grows, is covered further, and ends up with a large empty space.
+    @available(iOS 18, *)
+    private struct Sizing: PresentationSizing {
+        let exact: CGSize?
+
+        func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+            if let exact { return ProposedViewSize(exact) }
+            let fitted: FittedPresentationSizing = .fitted
+            return fitted.proposedSize(for: root, context: context)
         }
     }
 }

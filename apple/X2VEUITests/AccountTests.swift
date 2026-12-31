@@ -175,9 +175,28 @@ final class AccountTests: XCTestCase {
         code.tap()
         code.typeText("123456")
         shot("twostep")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        checkCodeSheet()
+        if Self.isWide {
+            app.keyboards.buttons["隐藏键盘"].firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            shot("twostep-no-keyboard")
+            checkCodeSheet()
+        }
         app.buttons["submit-signin"].tap()
         waitForSheetToClose()
         XCTAssertTrue(app.buttons["账号"].waitForExistence(timeout: 10))
+    }
+
+    /// The sheet is as high as its content, also beside a keyboard, and everything in it is within reach.
+    private func checkCodeSheet(line: UInt = #line) {
+        let page = app.buttons["改用网页登录"]
+        for button in [app.buttons["submit-signin"], app.buttons["忘记密码"], page] { XCTAssertTrue(button.isHittable, button.label, line: line) }
+        guard Self.isWide else { return }
+        // The outermost element around the title that does not fill the window
+        let sheet = app.otherElements.containing(.staticText, identifier: "登录 V2EX").allElementsBoundByIndex.map(\.frame).first { $0.width < app.frame.width / 1.5 }
+        let below = (sheet?.maxY ?? 0) - page.frame.maxY
+        XCTAssertTrue((0...60).contains(below), "\(below) below the links in \(sheet ?? .zero)", line: line)
     }
 
     func testMembersOnlyTopic() {
