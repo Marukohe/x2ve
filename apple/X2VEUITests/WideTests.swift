@@ -35,11 +35,25 @@ final class WideTests: XCTestCase {
     }
 
     /// Actions open beside the button that was tapped, wherever it is; against the mock site.
-    func testMenusBesideButtons() {
+    func testMenusBesideButtons() throws {
         app.launchEnvironment["X2VE_HOST"] = "http://127.0.0.1:8378"
         launch("t/100")
         let more = app.buttons["更多"].firstMatch, copy = app.buttons["复制链接"], reply = app.buttons["回复"].firstMatch
-        XCTAssertTrue(app.buttons["第 1 楼的操作"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["写回复"].waitForExistence(timeout: 20))  // Comes with the topic; the first reply may be far below
+        func drag(from: CGFloat, to: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: from))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: to)))
+        }
+        /// Scrolls to the replies if none is in view: down first, then back up in case it went past them.
+        func buttonsInView() -> [XCUIElement] {
+            for step in 0...24 {
+                let found = app.buttons.matching(NSPredicate(format: "label ENDSWITH '楼的操作'")).allElementsBoundByIndex.filter(\.isHittable)
+                if !found.isEmpty { return found }
+                if step < 12 { drag(from: 0.8, to: 0.3) } else { drag(from: 0.3, to: 0.8) }
+                sleep(1)
+            }
+            return []
+        }
         func close(_ item: XCUIElement) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)).tap()
             XCTAssertTrue(item.waitForNonExistence(timeout: 5))
@@ -65,8 +79,9 @@ final class WideTests: XCTestCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         sleep(1)
         for round in 1...4 {
-            let buttons = app.buttons.matching(NSPredicate(format: "label ENDSWITH '楼的操作'")).allElementsBoundByIndex.filter(\.isHittable)
-            let button = round.isMultiple(of: 2) ? buttons.first! : buttons.last!, frame = button.frame
+            let buttons = buttonsInView()
+            let button = try XCTUnwrap(round.isMultiple(of: 2) ? buttons.first : buttons.last, "Round \(round): no reply button in view, even after scrolling")
+            let frame = button.frame
             button.tap()
             XCTAssertTrue(reply.waitForExistence(timeout: 5))
             shot("menu-\(round)-reply")
@@ -74,8 +89,7 @@ final class WideTests: XCTestCase {
             let menu = reply.frame.union(block.frame)
             XCTAssertTrue(menu.insetBy(dx: -60, dy: -60).intersects(frame), "\(menu) \(frame)")
             close(reply)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.8))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45)))
+            drag(from: 0.8, to: 0.45)
             sleep(2)
         }
     }
