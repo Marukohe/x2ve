@@ -317,6 +317,10 @@
     "zh-Hans": "第 %s 号会员",
     "zh-Hant": "第 %s 號會員"
   },
+  "Mention %s": {
+    "zh-Hans": "提及 %s",
+    "zh-Hant": "提及 %s"
+  },
   "Moderator": {
     "zh-Hans": "管理员",
     "zh-Hant": "管理員"
@@ -408,6 +412,10 @@
   "Password": {
     "zh-Hans": "密码",
     "zh-Hant": "密碼"
+  },
+  "People to mention: %s": {
+    "zh-Hans": "可提及 %s 人",
+    "zh-Hant": "可提及 %s 人"
   },
   "Pin %s to sidebar": {
     "zh-Hans": "把%s固定到侧栏",
