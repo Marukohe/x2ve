@@ -864,10 +864,16 @@ final class AccountTests: XCTestCase {
         editor.typeText("@b")
         expectMentions(["bob"])
         editor.typeKey(returnKey, modifierFlags: .command)
-        see("回复已发送")
-        let log = try await sent()
+        // What the site got counts. Other tests look for the notice, which is soon gone.
+        var log: [String] = []
+        for _ in 0..<50 where log.isEmpty {
+            try await Task.sleep(for: .seconds(0.2))
+            log = try await sent()
+        }
+        try await Task.sleep(for: .seconds(2))
+        log = try await sent()
         XCTAssertEqual(log.count, 1, "\(log)")
-        XCTAssertTrue(log.last?.contains(#""content": "@cat @fay so\r\n@b", "parent": """#) == true, "\(log)")
+        XCTAssertTrue(log.last?.contains(#""path": "/t/201", "ok": true, "content": "@cat @fay so\r\n@b", "parent": """#) == true, "\(log)")
     }
 
     /// Sheets of fixed height must come back down if the system makes them fill the screen.
