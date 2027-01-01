@@ -12,7 +12,8 @@ final class WideTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
-    override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+    // Not async: that would hang after a failure until the time is up.
+    override nonisolated func tearDown() { MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait } }
 
     private func launch(_ route: String? = nil) {
         if let route { app.launchEnvironment["X2VE_ROUTE"] = route }
