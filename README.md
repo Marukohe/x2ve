@@ -16,7 +16,7 @@ An unofficial [V2EX](https://www.v2ex.com) client for iPhone, iPad, Mac and Andr
 
 ## Download
 
-[Releases](https://github.com/Marukohe/x2ve/releases) have a disk image for Macs with macOS 14 or later, both Apple silicon and Intel, and a package for Android 8 or later. The Mac app looks for new versions once a day and installs them when you agree. For iPhone and iPad, build the app yourself for now.
+[Releases](https://github.com/Marukohe/x2ve/releases) have a disk image for Macs with macOS 14 or later, both Apple silicon and Intel, and a package for Android 8 or later. If you use version 0.2.1 on Mac, download updates manually. Later versions of the Mac app check for updates periodically and install them only with your approval. For iPhone and iPad, build the app yourself for now.
 
 ## Build
 
