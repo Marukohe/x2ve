@@ -18,5 +18,10 @@ TEST_RUNNER_LOOK="$LOOK" xcodebuild test ${ONLY:+-only-testing:X2VEUITests/$ONLY
   -collect-test-diagnostics never -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
   -derivedDataPath build/dd -resultBundlePath build/ui.xcresult >build/ui.txt 2>&1 || STATUS=$?
 grep -E "error:|Test [Cc]ase.*(passed|failed)|TEST (SUCCEEDED|FAILED)" build/ui.txt | sort -u | cut -c1-300 || true
+# Shows whether IdleCount.swift had something to do in the app, or no longer works.
+rm -rf build/ui-output
+xcrun xcresulttool export diagnostics --path build/ui.xcresult --output-path build/ui-output >/dev/null 2>&1 || true
+grep -rhoE --include='StandardOutputAndStandardError-*' "IdleCount: .*" build/ui-output | sort | uniq -c || true
+rm -rf build/ui-output  # Hundreds of MB
 xcrun xcresulttool export attachments --path build/ui.xcresult --output-path "build/ui-$LOOK" >/dev/null 2>&1 || true
 exit $STATUS

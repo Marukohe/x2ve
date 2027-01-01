@@ -4,6 +4,7 @@
 - `X2VE/`: SwiftUI interface for iPhone, iPad (iOS 17+) and Mac (macOS 14+, Mac Catalyst). `Layout.swift` picks the drawer or the three columns; `Platform.isMac` marks what differs on a Mac.
 - `Updater/`: a small service inside the Mac app that installs updates from GitHub releases. The app is sandboxed and cannot replace itself, so the service does it, and only with a newer version signed by the same developer. An app you sign yourself finds updates but does not install them. Releases need a `x2ve-<version>.dmg`.
 - `X2VEUITests/`: `ReadingTests` uses the real network. `AccountTests` signs in and acts only against `scripts/mock-v2ex.py`; never test actions on the real site. On the iOS 27 simulator, typing in a field with autocorrection deadlocks, so turn it off for new fields.
+- `X2VE/Debug/IdleCount.swift` corrects XCTest's count of running animations. Now and then, mostly when the keyboard comes back, UIKit reports the start of an animation twice and its end once, and a test then waits a minute at every step although the app is idle. Only simulator debug builds have it, and only tests against the mock site turn it on. It relies on names inside UIKit and XCTest: if `uitest.sh` prints `IdleCount: off`, a new version has changed them and tests may hang now and then again.
 
 The scripts sync the project to a Mac over ssh and build there, so it can be edited on any system. Name the Mac first, for example `export MAC_BUILD_HOST=mac`:
 

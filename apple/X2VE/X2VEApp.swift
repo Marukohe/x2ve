@@ -6,6 +6,9 @@ struct X2VEApp: App {
     @State private var app: AppModel
 
     init() {
+        #if DEBUG && targetEnvironment(simulator)
+        IdleCount.correct()
+        #endif
         _ = Settings.shared  // Tells a new installation by its lack of data, so it has to come first
         _app = State(initialValue: AppModel())
     }
